@@ -2,10 +2,11 @@
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.56. See [the upgrade notes](docs/UPGRADE_32.56.md).
+This working branch includes upstream 32.60. See [the current upgrade notes](docs/UPGRADE_32.60.md).
+The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
 The separate 32.55 backup branch and APK remain unchanged.
 
-The 32.56 baseline also avoids an AI BOX startup ANR caused by FileProvider
+The local build also avoids an AI BOX startup ANR caused by FileProvider
 waiting for external storage during process initialization. Update APKs already
 use internal cache, so the provider now exposes only that cache directory.
 See [the startup ANR report](docs/AI_BOX_STARTUP_ANR.md) for evidence, the
@@ -360,7 +361,7 @@ A: **Big No**. This app is **not** for smartphones, we offer **zero support** fo
 
 You **can cast** videos **from** your smartphone to a TV / TV box running SmartTube, though. Just use the official YouTube app, [Morphe](https://github.com/MorpheApp) or [ReVanced](https://github.com/ReVanced), see [the casting section](#casting) for more information.
 
-**There will not be a phone version.** You can use [Morphe](https://github.com/MorpheApp), [ReVanced](https://github.com/ReVanced), [Pure Tuber](https://play.google.com/store/apps/details?id=free.tube.premium.advanced.tuber), [LibreTube](https://github.com/libre-tube/LibreTube), [NewPipe](https://newpipe.schabi.org), or [NewPipe x SponsorBlock](https://github.com/polymorphicshade/NewPipe#newpipe-x-sponsorblock) instead. Please go to their respective support chats for help.
+**There will not be a phone version.** You can use [Morphe](https://github.com/MorpheApp), [ReVanced](https://github.com/ReVanced), [Pure Tuber](https://play.google.com/store/apps/details?id=free.tube.premium.advanced.tuber), [LibreTube](https://github.com/libre-tube/LibreTube), [NewTube](https://github.com/aleixrodriala/newtube), [NewPipe](https://newpipe.schabi.org), or [NewPipe x SponsorBlock](https://github.com/polymorphicshade/NewPipe#newpipe-x-sponsorblock) instead. Please go to their respective support chats for help.
 
 
 ### Q: Can I install this on a tablet / car screen / smartphone with docking station?
