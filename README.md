@@ -2,7 +2,8 @@
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.60. See [the current upgrade notes](docs/UPGRADE_32.60.md).
+This working branch includes upstream 32.67. See [the current upgrade notes](docs/UPGRADE_32.67.md).
+The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
 The separate 32.55 backup branch and APK remain unchanged.
 
@@ -171,6 +172,8 @@ To cast videos from your phone (or other devices), you must link that device to 
 [**Screenshot guide**](https://t.me/SmartTubeEN/8514)
 
 Due to technical limitations, you need to open the app on the TV before casting; SmartTube cannot automatically wake up the TV.
+
+If you want sharing from your phone to also wake up the TV and launch SmartTube, you can use the third-party app [TubeBeam](https://github.com/jagjordi/tubebeam). It adds a _Send to TV_ entry to Android's share sheet and sends the link to the TV over ADB instead of casting (requires _USB debugging_ / _Network debugging_ to be enabled in the TV's developer options).
 
 
 ### Picture-in-Picture (PiP)

@@ -3,6 +3,8 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 import android.annotation.SuppressLint;
 import android.os.SystemClock;
 
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -26,9 +28,12 @@ import java.util.List;
 public class ErrorFixerController extends BasePlayerController implements OnLongBuffering {
     private static final String TAG = ErrorFixerController.class.getSimpleName();
     private static final long STREAM_END_THRESHOLD_MS = 180_000;
+    private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 3;
     private static final long FORBIDDEN_RECOVERY_COOLDOWN_MS = 3_000;
     private final BufferingDetector mBufferingDetector = new BufferingDetector(this);
     private VideoLoaderController mVideoLoaderController;
+    private String mSabrErrorFixVideoId;
+    private int mSabrErrorFixAttempts;
     private long mLastForbiddenRecoveryMs;
     private final StartupPlaybackMonitor mStartupMonitor = new StartupPlaybackMonitor();
     private final Runnable mSamplePlayback = this::samplePlayback;
@@ -101,6 +106,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         stopWatchingPlayback();
         Log.e(TAG, "Player error occurred: %s. Trying to fix…", type);
 
+        mBufferingDetector.reset();
         runEngineErrorAction(type, rendererIndex, error);
     }
 
@@ -116,14 +122,17 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             // Long loading subtitles cause hangs
             disableSubtitles();
             mVideoLoaderController.reloadVideo();
-        } else if (!mBufferingDetector.isPlayable()) {
-            if (getPlayerTweaksData().getPlayerDataSource() != PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP
-                && getPlayerTweaksData().getPreferredDnsType() != PlayerTweaksData.DNS_TYPE_SYSTEM
-                && !getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
+        } else if (isOfflineVideo() && !mBufferingDetector.isPlayable()) {
+            int requiredEngine = PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP;
+            int customDns = PlayerTweaksData.DNS_TYPE_GOOGLE;
+            boolean isCustomDnsActive = getPlayerTweaksData().getPlayerDataSource() == requiredEngine
+                    && getPlayerTweaksData().getPreferredDnsType() == customDns;
+            if (!isCustomDnsActive && !getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
                 // Wrong DNS resolving could cause hanging at start
                 // Do switch to only engine that respects custom DNS settings
-                MessageHelpers.showLongMessage(getContext(), "Fixing wrong DNS resolving...");
-                getPlayerTweaksData().setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                MessageHelpers.showLongMessage(getContext(), "Fixing incorrect DNS resolution. App restart needed...");
+                getPlayerTweaksData().setPlayerDataSource(requiredEngine);
+                getPlayerTweaksData().setPreferredDnsType(customDns);
                 mVideoLoaderController.restartEngine();
             } else {
                 // Also, some clients like ANDROID_REEL may just hang at start
@@ -138,7 +147,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             //mVideoLoaderController.restartEngine();
 
             // SABR may hang if the server issues a high backoffTime
-            mVideoLoaderController.restartEngine();
+            mVideoLoaderController.reloadVideo();
         }
     }
 
@@ -162,6 +171,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     public void onPlay() {
         mBufferingDetector.onStopBuffering();
         watchPlayback();
+        mSabrErrorFixAttempts = 0;
     }
 
     @Override
@@ -206,6 +216,11 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             return;
         }
 
+        // Handle SABR control responses before counting generic startup source failures.
+        if (applySabrReloadPlayerAction(error) || applySabrBackoffAction(error)) {
+            return;
+        }
+
         if (type == PlayerEventListener.ERROR_TYPE_SOURCE &&
                 rendererIndex != PlayerEventListener.RENDERER_INDEX_SUBTITLE && isOfflineVideo() &&
                 (getPlayer().getDurationMs() <= 0 || getPlayer().getDurationMs() > 20_000)) {
@@ -220,6 +235,75 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
 
         applyEngineErrorAction(type, rendererIndex, error);
+    }
+
+    /**
+     * SABR server sent ReloadPlayerResponse. It won't send any media until the player response is re-fetched with the token.
+     */
+    private boolean applySabrReloadPlayerAction(Throwable error) {
+        SabrReloadPlayerError reloadError = null;
+        Video video = getVideo();
+
+        Throwable cause = error.getCause();
+        if (cause instanceof SabrReloadPlayerError) {
+            reloadError = (SabrReloadPlayerError) cause;
+        }
+
+        if (reloadError == null || video == null) {
+            return false;
+        }
+
+        if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)) {
+            mSabrErrorFixVideoId = video.videoId;
+            mSabrErrorFixAttempts = 0;
+        }
+
+        // Reload doesn't help. Fallback to the common error handling (switch the client).
+        if (++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS) {
+            return false;
+        }
+
+        MessageHelpers.showLongMessage(getContext(), "%s. Attempt: %s", reloadError.getMessage(), mSabrErrorFixAttempts);
+
+        YouTubeServiceManager.instance().reloadPlayerResponse(video.videoId, reloadError.reloadPlaybackToken);
+        mVideoLoaderController.reloadVideo();
+
+        return true;
+    }
+
+    /**
+     * The server told us to back off, honor it instead of re-requesting
+     * immediately - otherwise we burn exactly the waiting period the server asked for.
+     */
+    private boolean applySabrBackoffAction(Throwable error) {
+        SabrBackoffError backoffError = null;
+        Video video = getVideo();
+
+        Throwable cause = error.getCause();
+        if (cause instanceof SabrBackoffError) {
+            backoffError = (SabrBackoffError) cause;
+        }
+
+        if (backoffError == null || video == null) {
+            return false;
+        }
+
+        if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)) {
+            mSabrErrorFixVideoId = video.videoId;
+            mSabrErrorFixAttempts = 0;
+        }
+
+        // Reload doesn't help. Fallback to the common error handling (switch the client).
+        if (++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS) {
+            return false;
+        }
+
+        MessageHelpers.showLongMessage(getContext(), "%s. Attempt: %s", backoffError.getMessage(), mSabrErrorFixAttempts);
+
+        // SABR may hang if the server issues a high backoffTime
+        mVideoLoaderController.reloadVideo();
+
+        return true;
     }
 
     private void applyEngineErrorAction(int type, int rendererIndex, Throwable error) {
@@ -242,7 +326,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             } else if (getPlayerData().getVideoBufferType() == PlayerData.BUFFER_HIGH || getPlayerData().getVideoBufferType() == PlayerData.BUFFER_HIGHEST) {
                 getPlayerData().setVideoBufferType(PlayerData.BUFFER_MEDIUM);
             } else {
-                lowerVideoQuality(); // NOTE: restart engine is required after lower the quality
+                lowerVideoQuality(); // NOTE: restart engine required
             }
         } else if (Helpers.containsAny(errorContent, "Exception in CronetUrlRequest") && !getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
             if (getVideo() != null && !getVideo().isLive) { // Finished live stream may provoke errors in Cronet
@@ -296,7 +380,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             disableSubtitles();
             restartEngine = false;
         } else if (type == PlayerEventListener.ERROR_TYPE_RENDERER && rendererIndex == PlayerEventListener.RENDERER_INDEX_VIDEO) {
-            getPlayerData().setFormat(FormatItem.VIDEO_FHD_AVC_30);
+            getPlayerData().setTempVideoFormat(FormatItem.VIDEO_FHD_AVC_30);
             if (getPlayerTweaksData().isSWDecoderForced()) {
                 getPlayerTweaksData().setSWDecoderForced(false);
             } else {
@@ -315,7 +399,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
                 // IllegalStateException: Buffer too small (5242880 < 7208383)
                 // NOTE: The bug. Avoid calling reloadVideo() after lowering the quality.
                 // This will change current format to 'Disabled'. Do restartEngine() instead.
-                lowerVideoQuality();
+                lowerVideoQuality(); // NOTE: restart engine required
             }
         }
 
@@ -508,7 +592,6 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
         if (videoFormats.size() > nextIdx) {
             FormatItem formatItem = videoFormats.get(nextIdx);
-            getPlayer().setFormat(formatItem);
             // This helps to persist the format between engine restart
             getPlayerData().setTempVideoFormat(formatItem);
         }
