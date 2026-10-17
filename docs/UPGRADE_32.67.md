@@ -58,3 +58,34 @@ installation nor GitHub publication is part of this local update.
 
 Real-device startup, Mix, CC and sustained playback tests remain required.
 No device installation or GitHub push was performed in this update.
+
+## Follow-up Update (2026-10-17)
+
+- SmartTube upstream: `e68ca7b4c9886917434d323cf697944d43e8802f`.
+- MediaServiceCore upstream: `7c2451ea9aaff623d53ef1fceaf863a9cfe16cf5`.
+- MediaServiceCore local merge: `d426966aabb9cc9ec9f0255cdbd5655e75b03158`.
+- SharedModules upstream: `d4f09b11133036d90826baf012e120d06486ae73`.
+- SharedModules local merge: `78be1a9f27cf1479cf0299a47e79f4a1c59c8938`.
+- Avoid selecting auto-dub transcripts as translation sources; handle empty
+  caption/translation lists. These are not AI translation changes.
+- Upstream OkHttp proxy setup restored; quiet HTTP diagnostics remain disabled.
+- Version remains 32.67 / 2457. Use the source snapshot and APK hash to distinguish
+  this rebuild from the October 16 build.
+
+Current machine paths differ from the office setup: SDK is
+`E:/work/tools/android-sdk`, compiler JVM is `E:/work/tools/jdk-17`, and unit
+tests use `E:/work/tools/jre-11-tests/jdk-11.0.32.1+1-jre/bin/java.exe`.
+An untracked temporary Gradle init script sets `Test.executable` to Java 11;
+the checked-in wrapper, plugins and dependency versions remain unchanged.
+`local.properties` is ignored and contains only the current SDK location.
+
+- Offline App tests and APK build succeeded; all 28 common tests passed again.
+- APK signature matches the original certificate; package and internal-cache-only
+  provider verified in the built APK.
+- Rebuilt universal APK SHA-256:
+  `9A02AED55841F9FF9B8222225A37F114785A37D7881E668BBDCD7D4FB79B062B`.
+- In-place installation on the requested Xiaomi MiTV_MOEU0 succeeded without
+  clearing app data. Installed version confirmed as 32.67 / 2457.
+- Cold process launch reached BrowseActivity in 7654 ms; no ANR since boot.
+- Video playback, Mix, CC and long-duration stability have not been verified
+  during this installation. No device reboot or GitHub push was performed.
