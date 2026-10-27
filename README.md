@@ -2,7 +2,8 @@
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.67. See [the current upgrade notes](docs/UPGRADE_32.67.md).
+This working branch includes upstream 32.68 Stable. See [the current upgrade notes](docs/UPGRADE_32.68.md).
+The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
 The separate 32.55 backup branch and APK remain unchanged.
