@@ -2,7 +2,7 @@
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.68 Stable. See [the current upgrade notes](docs/UPGRADE_32.68.md).
+This working branch includes upstream 32.71 Stable. See [the current upgrade notes](docs/UPGRADE_32.71.md).
 The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
@@ -63,7 +63,7 @@ Give it a try!
 
 **Do you have any question?** Ctrl+F or ⌘F this readme first!
 
-[**Installation**](#installation) | [**Official Site**](https://smarttubeapp.github.io) | [**Donation**](#donation) | [**FAQ**](#faq) | [Support / Chat](#support) | [Build](#build) | [Translate the app](https://jtbrinkmann.de/tools/android-strings.xml-translator.html) | [Changelog](https://t.me/s/SmartTubeNewsEN) | [Liability](#liability)
+[**Installation**](#installation) | [**Site**](https://smarttubeapp.github.io) | [**Contributors**](#contributors) | [**Donation**](#donation) | [**FAQ**](#faq) | [Support / Chat](#support) | [Build](#build) | [Translate the app](https://jtbrinkmann.de/tools/android-strings.xml-translator.html) | [Changelog](https://t.me/s/SmartTubeNewsEN) | [Liability](#liability)
 
 
 ## Device support
@@ -209,6 +209,12 @@ To enable global voice search, an additional app must be installed alongside Sma
 2. Uninstall the official YouTube app using root (`adb shell pm uninstall com.google.android.youtube.tv`)
 3. Download and install the ATV Bridge SmartTube app: https://kutt.to/stn_bridge_atv (e.g. via _Downloader by AFTVnews_)
 
+## Contributors
+
+Major contributors to this project:
+
+- [@pixkk](https://github.com/pixkk): SABR streaming, Innertube internals
+- [@Jupiops](https://github.com/Jupiops): SABR CDN support
 
 ## Donation
 
