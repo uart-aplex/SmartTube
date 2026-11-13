@@ -2,7 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.youtubeapi.common.helpers.AppClient;
-import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
+import com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper;
 
 import org.junit.After;
 import org.junit.Before;
@@ -21,12 +21,12 @@ import static org.junit.Assert.assertNull;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public class PlaybackClientPersistenceTest {
-    private VideoInfoService service;
+    private FormatInfoWrapper service;
 
     @Before
     public void setUp() throws Exception {
         GlobalPreferences.instance(RuntimeEnvironment.getApplication());
-        service = VideoInfoService.instance();
+        service = FormatInfoWrapper.INSTANCE;
         clear();
         set("mPlaybackVideoId", "test-video");
         set("mPlaybackClient", AppClient.TV.name());
@@ -45,7 +45,7 @@ public class PlaybackClientPersistenceTest {
         service.confirmPlaybackClient("test-video", AppClient.TV.name());
         assertEquals(AppClient.TV.name(), GlobalPreferences.context()
                 .getSharedPreferences("successful_playback_client", 0).getString("client", null));
-        assertEquals(AppClient.TV, service.getClient());
+        assertEquals(AppClient.TV, FormatInfoWrapper.getActualClient());
     }
 
     @Test
@@ -59,10 +59,10 @@ public class PlaybackClientPersistenceTest {
     public void savedClientRestoresByName() throws Exception {
         GlobalPreferences.context().getSharedPreferences("successful_playback_client", 0)
                 .edit().putString("client", AppClient.VISIONOS.name()).commit();
-        Method restore = VideoInfoService.class.getDeclaredMethod("restoreSuccessfulClient");
+        Method restore = FormatInfoWrapper.class.getDeclaredMethod("restoreSuccessfulClient");
         restore.setAccessible(true);
         restore.invoke(service);
-        assertEquals(AppClient.VISIONOS, service.getClient());
+        assertEquals(AppClient.VISIONOS, FormatInfoWrapper.getActualClient());
     }
 
     @Test
@@ -70,13 +70,23 @@ public class PlaybackClientPersistenceTest {
         service.confirmPlaybackClient("test-video", AppClient.TV.name());
         set("mActualClient", AppClient.TV);
         service.switchNextClient(true);
-        assertEquals(AppClient.VISIONOS, service.getClient());
+        assertEquals(AppClient.VISIONOS, FormatInfoWrapper.getActualClient());
         assertNull(GlobalPreferences.context().getSharedPreferences("successful_playback_client", 0)
                 .getString("client", null));
     }
 
     private void set(String name, Object value) throws Exception {
-        Field field = VideoInfoService.class.getDeclaredField(name);
+        if (value instanceof AppClient) {
+            Field clientsField = FormatInfoWrapper.class.getDeclaredField("CLIENT_LIST");
+            clientsField.setAccessible(true);
+            for (Object pair : (Object[]) clientsField.get(null)) {
+                if (((kotlin.Pair<?, ?>) pair).getFirst() == value) {
+                    value = pair;
+                    break;
+                }
+            }
+        }
+        Field field = FormatInfoWrapper.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(service, value);
     }

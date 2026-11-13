@@ -16,7 +16,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.Player
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector;
 import com.liskovsoft.smartyoutubetv2.common.misc.StartupPlaybackMonitor;
-import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
+import com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector.OnLongBuffering;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
@@ -28,7 +28,7 @@ import java.util.List;
 public class ErrorFixerController extends BasePlayerController implements OnLongBuffering {
     private static final String TAG = ErrorFixerController.class.getSimpleName();
     private static final long STREAM_END_THRESHOLD_MS = 180_000;
-    private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 3;
+    private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 1;
     private static final long FORBIDDEN_RECOVERY_COOLDOWN_MS = 3_000;
     private final BufferingDetector mBufferingDetector = new BufferingDetector(this);
     private VideoLoaderController mVideoLoaderController;
@@ -51,7 +51,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
                 recoverStartupClient("position");
                 return;
             } else if (result == StartupPlaybackMonitor.Result.HEALTHY) {
-                VideoInfoService.instance().confirmPlaybackClient(getVideo().videoId, mLoadedClient);
+                FormatInfoWrapper.confirmPlaybackClient(getVideo().videoId, mLoadedClient);
             }
         }
         Utils.postDelayed(mSamplePlayback, 500);
@@ -70,7 +70,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     @Override
     public void onVideoLoaded(Video item) {
-        mLoadedClient = item != null ? VideoInfoService.instance().getPlaybackClient(item.videoId) : null;
+        mLoadedClient = item != null ? FormatInfoWrapper.getPlaybackClient(item.videoId) : null;
     }
 
     private void watchPlayback() {

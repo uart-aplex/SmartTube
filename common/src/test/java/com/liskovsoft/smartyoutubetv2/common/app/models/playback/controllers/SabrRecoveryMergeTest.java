@@ -18,9 +18,12 @@ import org.robolectric.annotation.Config;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
@@ -30,18 +33,30 @@ public class SabrRecoveryMergeTest {
         HostController controller = new HostController();
         controller.onInit();
         controller.onNewVideo(controller.video);
-        for (int i = 0; i < 2; i++) {
-            controller.onEngineError(PlayerEventListener.ERROR_TYPE_SOURCE,
-                    PlayerEventListener.RENDERER_INDEX_UNKNOWN,
-                    new IOException(new SabrBackoffError(20_000)));
-        }
-        assertEquals(2, controller.loader.reloads);
+        controller.onEngineError(PlayerEventListener.ERROR_TYPE_SOURCE,
+                PlayerEventListener.RENDERER_INDEX_UNKNOWN,
+                new IOException(new SabrBackoffError(20_000)));
+        assertEquals(1, controller.loader.reloads);
         Field monitorField = ErrorFixerController.class.getDeclaredField("mStartupMonitor");
         monitorField.setAccessible(true);
         Object monitor = monitorField.get(controller);
         Field errorsField = monitor.getClass().getDeclaredField("sourceErrors");
         errorsField.setAccessible(true);
         assertEquals(0, errorsField.getInt(monitor));
+        controller.onFinish();
+    }
+
+    @Test
+    public void repeatedSabrBackoffStopsAfterOneReload() throws Exception {
+        HostController controller = new HostController();
+        controller.onInit();
+        controller.onNewVideo(controller.video);
+        Method recovery = ErrorFixerController.class.getDeclaredMethod("applySabrBackoffAction", Throwable.class);
+        recovery.setAccessible(true);
+        IOException error = new IOException(new SabrBackoffError(20_000));
+        assertTrue((Boolean) recovery.invoke(controller, error));
+        assertFalse((Boolean) recovery.invoke(controller, error));
+        assertEquals(1, controller.loader.reloads);
         controller.onFinish();
     }
 

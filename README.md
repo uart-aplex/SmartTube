@@ -2,7 +2,7 @@
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.71 Stable. See [the current upgrade notes](docs/UPGRADE_32.71.md).
+This working branch includes upstream 32.74 Beta with the local stable package ID. See [the current upgrade notes](docs/UPGRADE_32.74.md).
 The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
@@ -243,8 +243,7 @@ You can report in our Telegram group or via [issue tracker on Github](https://gi
 
 - **Telegram group (international)**: [@SmartTubeEN](http://t.me/SmartTubeEN)  
 - **Discord group (international)**: [SmartTube Official](https://discord.gg/Wt8HDDej5z)  
-- **Telegram group (RU/UA)**: [@SmartTubeUA](http://t.me/SmartTubeUA)  
-- **Email**: firsth<!-- abc@def -->ash@gmai<!-- @abc.com -->l.com
+- **Telegram group (RU/UA)**: [@SmartTubeUA](http://t.me/SmartTubeUA)
 
 The international group is in **English only**. But don't worry if your English is not perfect, we have a friendly international community.
 
@@ -256,7 +255,7 @@ SmartTube is developed single-handedly; there is no larger team or company behin
 
 ## Build
     
-**NOTE: OpenJDK 14 or older (!) is required. Newer JDK could cause app crash!**  
+**NOTE: OpenJDK 17 is used by the CI build (see `.github/workflows/CI.yml`). The old requirement of OpenJDK 14 or older no longer applies.**  
 To build and install debug version, run these commands:
 
 ```
