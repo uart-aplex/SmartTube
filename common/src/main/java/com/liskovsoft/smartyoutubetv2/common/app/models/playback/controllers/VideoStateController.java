@@ -75,6 +75,7 @@ public class VideoStateController extends BasePlayerController {
         setPlayEnabled(true); // video just added
 
         getPlayerData().setTempVideoFormat(null);
+        getPlayerData().setTempAudioFormat(null);
 
         enableIncognitoIfNeeded(item);
 
@@ -461,7 +462,8 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_AUDIO));
+        FormatItem tempAudio = getPlayerData().getTempAudioFormat();
+        getPlayer().setFormat(tempAudio != null ? tempAudio : getPlayerData().getFormat(FormatItem.TYPE_AUDIO));
     }
 
     private void restoreSubtitleFormat() {

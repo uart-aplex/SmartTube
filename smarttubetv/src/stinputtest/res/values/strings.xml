@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string translatable="false" name="app_name">SmartTube Input Test</string>
+    <string translatable="false" name="browse_title">SmartTube Input Test</string>
+</resources>

@@ -61,6 +61,7 @@ public class ExoMediaSourceFactory {
     //private static ExoMediaSourceFactory sInstance;
     private static final int MAX_SEGMENTS_PER_LOAD = 1; // default - 1 (1-5)
     private static final int SABR_READ_TIMEOUT_MS = 4_000;
+    private static final int DASH_READ_TIMEOUT_MS = 4_000;
     private static final String USER_AGENT = DefaultHeaders.APP_USER_AGENT;
     @SuppressLint("StaticFieldLeak")
     private static final DefaultBandwidthMeter BANDWIDTH_METER = new DefaultBandwidthMeter();
@@ -71,10 +72,12 @@ public class ExoMediaSourceFactory {
     private static final boolean USE_BANDWIDTH_METER = false;
     private TrackErrorFixer mTrackErrorFixer;
     private DataSource.Factory mMediaDataSourceFactory;
+    private DataSource.Factory mDashMediaDataSourceFactory;
     private DataSource.Factory mSabrMediaDataSourceFactory;
 
     public ExoMediaSourceFactory(Context context) {
         mContext = context;
+        ValidatedNetworkState.install(context);
     }
 
     public MediaSource fromSabrFormatInfo(MediaItemFormatInfo formatInfo) {
@@ -365,6 +368,7 @@ public class ExoMediaSourceFactory {
 
     public void release() {
         mMediaDataSourceFactory = null;
+        mDashMediaDataSourceFactory = null;
         mSabrMediaDataSourceFactory = null;
     }
 
@@ -380,7 +384,7 @@ public class ExoMediaSourceFactory {
 
     @NonNull
     private DashChunkSource.Factory getDashChunkSourceFactory() {
-        return new DefaultDashChunkSource.Factory(getMediaDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
+        return new DefaultDashChunkSource.Factory(getDashMediaDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
     }
 
     /**
@@ -396,9 +400,17 @@ public class ExoMediaSourceFactory {
         return mSabrMediaDataSourceFactory;
     }
 
+    private DataSource.Factory getDashMediaDataSourceFactory() {
+        if (mDashMediaDataSourceFactory == null) {
+            mDashMediaDataSourceFactory = GoogleVideoFallbackDataSource.wrap(
+                    buildDataSourceFactory(USE_BANDWIDTH_METER, DASH_READ_TIMEOUT_MS));
+        }
+        return mDashMediaDataSourceFactory;
+    }
+
     private DataSource.Factory getMediaDataSourceFactory() {
         if (mMediaDataSourceFactory == null) {
-            mMediaDataSourceFactory = buildDataSourceFactory(USE_BANDWIDTH_METER);
+            mMediaDataSourceFactory = GoogleVideoFallbackDataSource.wrap(buildDataSourceFactory(USE_BANDWIDTH_METER));
         }
 
         return mMediaDataSourceFactory;

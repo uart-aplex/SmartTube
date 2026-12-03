@@ -5,6 +5,7 @@ import androidx.annotation.NonNull;
 import com.google.android.exoplayer2.extractor.ExtractorInput;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrSegmentMismatchError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
 import com.google.android.exoplayer2.source.sabr.parser.models.FormatSelector;
 import com.google.android.exoplayer2.source.sabr.parser.parts.FormatInitializedSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSeekSabrPart;
@@ -83,6 +84,15 @@ public class SabrStream {
     private boolean receivedNewSegments;
     private String url;
     private List<? extends  SabrPart> multiResult = null;
+    private volatile boolean isInitRequest;
+
+    public void setInitRequest(boolean isInitRequest) {
+        this.isInitRequest = isInitRequest;
+    }
+
+    public boolean isInitRequest() {
+        return isInitRequest;
+    }
 
     private static class NoSegmentsTracker {
         public int consecutiveRequests = 0;
@@ -426,7 +436,7 @@ public class SabrStream {
         }
 
         Log.d(TAG, "Process SabrError: %s", sabrError);
-        throw new SabrStreamError(String.format("SABR Protocol Error: %s", sabrError));
+        throw new SabrProtocolError(sabrError);
     }
 
     private void processSabrContextUpdate(UMPPart part) {

@@ -5,6 +5,8 @@ import android.content.Context;
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
@@ -28,6 +30,50 @@ import static org.junit.Assert.assertFalse;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public class SabrRecoveryMergeTest {
+    @Test
+    public void bufferingNearVideoEndFinishesInsteadOfReloading() {
+        HostController controller = new HostController();
+        controller.positionMs = 58_000L;
+        controller.onInit();
+        controller.onLongBuffering();
+        assertEquals(1, controller.ends);
+        assertEquals(0, controller.loader.reloads);
+        controller.onFinish();
+    }
+
+    @Test
+    public void sourceErrorNearVideoEndFinishesBeforeSabrRecovery() {
+        HostController controller = new HostController();
+        controller.positionMs = 58_000L;
+        controller.onInit();
+        controller.onEngineError(PlayerEventListener.ERROR_TYPE_SOURCE,
+                PlayerEventListener.RENDERER_INDEX_UNKNOWN,
+                new IOException(new SabrBackoffError(20_000)));
+        assertEquals(1, controller.ends);
+        assertEquals(0, controller.loader.reloads);
+        controller.onFinish();
+    }
+
+    @Test
+    public void videoEndDetectionExcludesBoundaryLiveAndUnknownDuration() throws Exception {
+        HostController controller = new HostController();
+        Method nearEnd = ErrorFixerController.class.getDeclaredMethod("isVideoNearEnd");
+        nearEnd.setAccessible(true);
+        controller.positionMs = 57_000L;
+        assertFalse((Boolean) nearEnd.invoke(controller));
+        controller.positionMs = 57_001L;
+        assertTrue((Boolean) nearEnd.invoke(controller));
+        controller.video.isLive = true;
+        assertFalse((Boolean) nearEnd.invoke(controller));
+        controller.video.isLive = false;
+        controller.video.isLiveEnd = true;
+        assertFalse((Boolean) nearEnd.invoke(controller));
+        controller.video.isLiveEnd = false;
+        controller.durationMs = 0;
+        controller.positionMs = 0;
+        assertFalse((Boolean) nearEnd.invoke(controller));
+    }
+
     @Test
     public void backoffUsesSabrRecoveryBeforeGenericStartupErrors() throws Exception {
         HostController controller = new HostController();
@@ -67,6 +113,10 @@ public class SabrRecoveryMergeTest {
                 new IOException(new SabrBackoffError(20_000)), 1));
         assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(C.DATA_TYPE_MEDIA, 0,
                 new IOException(new SabrReloadPlayerError("test-token")), 1));
+        assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(C.DATA_TYPE_MEDIA, 0,
+                new IOException(new SabrProtocolError("sabr.malformed_config", 2, 400)), 1));
+        assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(C.DATA_TYPE_MEDIA, 0,
+                new IOException(new SabrPoTokenError("test")), 1));
     }
 
     private static class RecordingLoader extends VideoLoaderController {
@@ -81,11 +131,21 @@ public class SabrRecoveryMergeTest {
     private static class HostController extends ErrorFixerController {
         final Video video = new Video();
         final RecordingLoader loader = new RecordingLoader();
+        long positionMs;
+        long durationMs = 60_000L;
+        int ends;
+        final PlayerEventListener main = (PlayerEventListener) Proxy.newProxyInstance(
+                PlayerEventListener.class.getClassLoader(), new Class<?>[]{PlayerEventListener.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("onPlayEnd")) ends++;
+                    if (method.getReturnType() == boolean.class) return false;
+                    return null;
+                });
         final PlaybackView player = (PlaybackView) Proxy.newProxyInstance(
                 PlaybackView.class.getClassLoader(), new Class<?>[]{PlaybackView.class},
                 (proxy, method, args) -> {
-                    if (method.getName().equals("getDurationMs")) return 60_000L;
-                    if (method.getName().equals("getPositionMs")) return 0L;
+                    if (method.getName().equals("getDurationMs")) return durationMs;
+                    if (method.getName().equals("getPositionMs")) return positionMs;
                     if (method.getReturnType() == boolean.class) return false;
                     return null;
                 });
@@ -97,6 +157,11 @@ public class SabrRecoveryMergeTest {
         @Override
         protected <T extends PlayerEventListener> T getController(Class<T> clazz) {
             return clazz.cast(loader);
+        }
+
+        @Override
+        protected PlayerEventListener getMainController() {
+            return main;
         }
 
         @Override

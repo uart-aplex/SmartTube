@@ -18,6 +18,7 @@ public abstract class LongClickPresenter extends Presenter {
      */
     @Override
     public void onBindViewHolder(ViewHolder viewHolder, Object item) {
+        viewHolder.view.setOnTouchListener(new MouseCardGesture());
         if (mLongPressDisabled == null) {
             mLongPressDisabled = GeneralData.instance(viewHolder.view.getContext()).isOkButtonLongPressDisabled();
         }
@@ -47,6 +48,7 @@ public abstract class LongClickPresenter extends Presenter {
 
     @Override
     public void onUnbindViewHolder(ViewHolder viewHolder) {
+        viewHolder.view.setOnTouchListener(null);
         if (mLongPressedListener != null) {
             viewHolder.view.setOnLongClickListener(null);
         }

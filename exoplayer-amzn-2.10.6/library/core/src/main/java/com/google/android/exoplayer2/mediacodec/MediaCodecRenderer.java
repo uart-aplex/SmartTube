@@ -366,6 +366,22 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
   // AMZN_CHANGE_ONELINE
   private final Logger log = new Logger(Logger.Module.AudioVideoCommon, TAG);
   protected String codecName = "CodecNameUnknown";
+
+  /** An unrecoverable decoder error, with its track and format for temporary app-level fallback. */
+  public static final class DecoderErrorException extends IllegalStateException {
+    public final int trackType;
+    public final String decoderName;
+    @Nullable public final Format format;
+
+    public DecoderErrorException(int trackType, String decoderName, @Nullable Format format,
+        @Nullable String diagnosticInfo, IllegalStateException cause) {
+      super("MediaCodec decoder error (" + decoderName + ")"
+          + (diagnosticInfo != null ? ": " + diagnosticInfo : ""), cause);
+      this.trackType = trackType;
+      this.decoderName = decoderName;
+      this.format = format;
+    }
+  }
   // AMZN_CHANGE_END
 
   /**
@@ -749,18 +765,13 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
    * with the decoder name and, when available, the codec's diagnostic info, and reports it as an
    * {@code UNEXPECTED} error.
    *
-   * <p>We deliberately do NOT use {@link ExoPlaybackException#createForRenderer} here. A
-   * {@code TYPE_RENDERER} video error routes into the app's ErrorFixerController, which reacts by
-   * persisting a fallback format ({@code VIDEO_FHD_AVC_30}) — wiping the user's saved video preset.
-   * Keeping {@code TYPE_UNEXPECTED} preserves the (non-destructive) pre-fix restart path for an
-   * unrecoverable transient error, while still replacing the bare {@code null} message with a real
-   * one so it's no longer reported as "Unexpected playback error null".
+   * <p>Keep this unexpected but typed: the app retries once, then applies a temporary track-specific
+   * fallback instead of changing the user's saved format preference.
    */
   private ExoPlaybackException createDecoderException(IllegalStateException error) {
-    String diagnosticInfo = getCodecDiagnosticInfo(error);
-    String message = "MediaCodec decoder error (" + codecName + ")"
-        + (diagnosticInfo != null ? ": " + diagnosticInfo : "");
-    return ExoPlaybackException.createForUnexpected(new IllegalStateException(message, error));
+    Format format = codecFormat != null ? codecFormat : inputFormat;
+    return ExoPlaybackException.createForUnexpected(new DecoderErrorException(
+        getTrackType(), codecName, format, getCodecDiagnosticInfo(error), error));
   }
 
   private static String getCodecDiagnosticInfo(IllegalStateException error) {
@@ -955,6 +966,7 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     long codecInitializedTimestamp;
     MediaCodec codec = null;
     String codecName = codecInfo.name;
+    this.codecName = codecName;
 
     float codecOperatingRate =
         Util.SDK_INT < 23

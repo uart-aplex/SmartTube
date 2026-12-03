@@ -29,6 +29,7 @@ import java.util.Map;
 
 public class PlayerData extends DataChangeBase implements PlayerConstants, ProfileChangeListener {
     private static final String VIDEO_PLAYER_DATA = "video_player_data";
+    private static final String MOBILE_VIDEO_FIT_V1 = "mobile_video_fit_v1";
     public static final int OK_ONLY_UI = 0;
     public static final int OK_UI_AND_PAUSE = 1;
     public static final int OK_ONLY_PAUSE = 2;
@@ -50,6 +51,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private int mBackgroundMode;
     private FormatItem mVideoFormat;
     private FormatItem mTempVideoFormat;
+    private FormatItem mTempAudioFormat;
     private FormatItem mAudioFormat;
     private FormatItem mSubtitleFormat;
     private int mVideoBufferType;
@@ -406,6 +408,14 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     public FormatItem getTempVideoFormat() {
         return mTempVideoFormat;
+    }
+
+    public void setTempAudioFormat(FormatItem format) {
+        mTempAudioFormat = format;
+    }
+
+    public FormatItem getTempAudioFormat() {
+        return mTempAudioFormat;
     }
 
     public FormatItem getLastSubtitleFormat() {
@@ -861,6 +871,16 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
         if (mSubtitleStyleIndex >= mSubtitleStyles.size()) {
             mSubtitleStyleIndex = yellowOnSemiBgSubIdx;
+        }
+
+        if (Helpers.isTouchSupported(mPrefs.getContext()) && !Helpers.isAndroidTV(mPrefs.getContext())
+                && !Boolean.parseBoolean(mPrefs.getProfileData(MOBILE_VIDEO_FIT_V1))) {
+            // Migrate inherited TV fill/zoom presets once; later manual choices remain available.
+            mResizeMode = RESIZE_MODE_DEFAULT;
+            mZoomPercents = -1;
+            mAspectRatio = ASPECT_RATIO_DEFAULT;
+            persistStateInt();
+            mPrefs.setProfileData(MOBILE_VIDEO_FIT_V1, "true");
         }
     }
 

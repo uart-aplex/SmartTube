@@ -493,6 +493,9 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
             return false;
         }
         if (!(chunk instanceof SingleSampleMediaChunk) && isEndpointConnectionFailure(chunk, e)) {
+            if (!ValidatedNetwork.isAvailable()) {
+                return false;
+            }
             if (manifest.maybeUseNextCdn(chunk.dataSpec.uri.toString())) {
                 Log.w(TAG, "Retrying SABR request on an alternate media network");
                 return true;
@@ -626,6 +629,9 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 0,
                 sabrHeaders);
         Log.e(TAG, "Load init chunk: track=" + trackType + ", rn=" + manifest.getSabrRequestNumber());
+        if (sabrStream != null) {
+            sabrStream.setInitRequest(true);
+        }
         return new InitializationChunk(dataSource, dataSpec, trackFormat,
                 trackSelectionReason, trackSelectionData, representationHolder.extractorWrapper);
     }
@@ -654,6 +660,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
 
         SabrStream sabrStream = Assertions.checkNotNull(this.sabrStream);
+        sabrStream.setInitRequest(false);
         boolean isInit = nexChunkIdx == -1;
         FormatId formatId = formatSelector.getSelectedFormatId();
         int iTag = formatId != null ? formatId.getItag() : -1;
@@ -676,6 +683,10 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         //long durationMs = sabrStream.getSegmentDurationMs(trackType);
         long startTimeMs = sabrStream.getSegmentStartTimeMs(iTag);
         long durationMs = sabrStream.getSegmentDurationMs(iTag);
+        // The init response now stops before media; unset duration would overflow buffered time.
+        if (durationMs <= 0) {
+            durationMs = 5_000;
+        }
         boolean isSabrTimeSet = startTimeMs >= 0 && durationMs > 0;
 
         long startTimeUs = isSabrTimeSet ? startTimeMs * 1_000L : C.TIME_UNSET;

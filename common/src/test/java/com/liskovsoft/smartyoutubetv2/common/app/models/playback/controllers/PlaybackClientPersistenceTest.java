@@ -70,7 +70,7 @@ public class PlaybackClientPersistenceTest {
         service.confirmPlaybackClient("test-video", AppClient.TV.name());
         set("mActualClient", AppClient.TV);
         service.switchNextClient(true);
-        assertEquals(AppClient.VISIONOS, FormatInfoWrapper.getActualClient());
+        assertEquals(AppClient.TV_SAMSUNG, FormatInfoWrapper.getActualClient());
         assertNull(GlobalPreferences.context().getSharedPreferences("successful_playback_client", 0)
                 .getString("client", null));
     }

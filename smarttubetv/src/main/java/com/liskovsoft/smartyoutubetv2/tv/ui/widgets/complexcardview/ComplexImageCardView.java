@@ -6,6 +6,9 @@ import android.os.Looper;
 import android.util.AttributeSet;
 import android.widget.ImageView.ScaleType;
 import android.widget.TextView;
+import android.os.Build;
+import androidx.core.content.ContextCompat;
+import java.util.Arrays;
 import androidx.leanback.widget.ImageCardView;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -17,6 +20,32 @@ public class ComplexImageCardView extends ImageCardView {
     private Handler mHandler;
     private boolean mIsCardTextAutoScrollEnabled;
     private boolean mIsBadgeEnabled;
+    private boolean mPointerFocusEnabled;
+
+    public void enablePointerFocus() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            mPointerFocusEnabled = true;
+            setForeground(ContextCompat.getDrawable(getContext(), R.drawable.card_pointer_focus));
+            refreshDrawableState();
+        }
+    }
+
+    @Override
+    protected int[] onCreateDrawableState(int extraSpace) {
+        int[] state = super.onCreateDrawableState(extraSpace);
+        if (!mPointerFocusEnabled) {
+            return state;
+        }
+        // BaseCardView intentionally strips focus/selection from foreground states.
+        state = Arrays.copyOf(state, state.length + 2);
+        if (isFocused()) {
+            mergeDrawableStates(state, new int[]{android.R.attr.state_focused});
+        }
+        if (isSelected()) {
+            mergeDrawableStates(state, new int[]{android.R.attr.state_selected});
+        }
+        return state;
+    }
 
     public ComplexImageCardView(Context context) {
         super(context);

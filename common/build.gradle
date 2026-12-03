@@ -56,7 +56,6 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     testImplementation 'junit:junit:' + junitVersion
-    testImplementation 'com.google.code.gson:gson:' + gsonVersion
     testImplementation 'org.robolectric:robolectric:' + robolectricVersion
 
     implementation project(':sharedutils')

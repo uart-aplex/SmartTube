@@ -3,7 +3,6 @@
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
 This working branch includes upstream 32.74 Beta with the local stable package ID. See [the current upgrade notes](docs/UPGRADE_32.74.md).
-The local [Mixes sidebar section](docs/MIXES_SIDEBAR.md) follows YouTube's personalized Mixes filter.
 The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).

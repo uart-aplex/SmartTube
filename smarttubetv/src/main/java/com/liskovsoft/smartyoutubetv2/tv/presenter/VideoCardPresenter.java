@@ -81,6 +81,9 @@ public class VideoCardPresenter extends LongClickPresenter {
         cardView.setTextScrollSpeed(cardTextScrollSpeed);
         cardView.setFocusable(true);
         cardView.setFocusableInTouchMode(true);
+        if (VERSION.SDK_INT >= 23 && Helpers.isTouchSupported(context)) {
+            cardView.enablePointerFocus();
+        }
         cardView.enableBadge(isBadgeEnabled());
         cardView.enableTitle(isTitleEnabled());
         cardView.enableContent(isContentEnabled());

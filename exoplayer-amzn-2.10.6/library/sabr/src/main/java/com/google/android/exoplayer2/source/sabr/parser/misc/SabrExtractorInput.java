@@ -5,7 +5,11 @@ import com.google.android.exoplayer2.extractor.ExtractorInput;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentDataSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentEndSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart.PoTokenStatus;
 import com.google.android.exoplayer2.source.sabr.parser.parts.RefreshPlayerResponseSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.SabrPart;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -24,6 +28,7 @@ public final class SabrExtractorInput implements ExtractorInput {
     private long startPosition;
     private int remaining;
     private boolean receivedData;
+    private boolean isInitEnded;
     private MediaSegmentDataSabrPart data;
 
     public SabrExtractorInput(SabrStream sabrStream) {
@@ -46,6 +51,7 @@ public final class SabrExtractorInput implements ExtractorInput {
         startPosition = position;
         remaining = C.LENGTH_UNSET;
         receivedData = false;
+        isInitEnded = false;
     }
 
     public void dispose() {
@@ -59,6 +65,7 @@ public final class SabrExtractorInput implements ExtractorInput {
         startPosition = 0;
         input = null;
         data = null;
+        isInitEnded = false;
         position = C.POSITION_UNSET;
         remaining = C.LENGTH_UNSET;
     }
@@ -175,6 +182,10 @@ public final class SabrExtractorInput implements ExtractorInput {
 
             SabrPart sabrPart;
 
+            if (isInitEnded) {
+                break;
+            }
+
             try {
                 sabrPart = sabrStream.parse(input);
             } catch (IllegalStateException e) {
@@ -184,6 +195,13 @@ public final class SabrExtractorInput implements ExtractorInput {
                 }
 
                 throw e;
+            }
+
+            if (sabrPart instanceof MediaSegmentEndSabrPart
+                    && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment && sabrStream.isInitRequest()) {
+                // Avoid downloading and discarding the following media during initialization.
+                isInitEnded = true;
+                sabrPart = null;
             }
 
             if (sabrPart == null) {
@@ -224,6 +242,12 @@ public final class SabrExtractorInput implements ExtractorInput {
             // Ignoring this part leads to the endless init chunk loading loop.
             if (sabrPart instanceof RefreshPlayerResponseSabrPart) {
                 throwPlayerResponseReloadRequested((RefreshPlayerResponseSabrPart) sabrPart);
+            }
+            if (sabrPart instanceof PoTokenStatusSabrPart) {
+                PoTokenStatus status = ((PoTokenStatusSabrPart) sabrPart).status;
+                if (status == PoTokenStatus.INVALID || status == PoTokenStatus.MISSING) {
+                    throw new SabrPoTokenError("PoToken error: " + status);
+                }
             }
         }
     }

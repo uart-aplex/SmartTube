@@ -24,6 +24,13 @@ buildscript {
 
 apply plugin: 'com.android.application'
 
+// The parallel input-test package has no Firebase project configuration.
+tasks.configureEach { task ->
+    if ((task.name.startsWith('processStinputtest') || task.name.startsWith('processStplaybacktest')) && task.name.endsWith('GoogleServices')) {
+        task.enabled = false
+    }
+}
+
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -166,6 +173,17 @@ android {
         ststable {
             applicationId "org.smarttube.stable"
             targetSdkVersion project.properties.compileSdkVersion
+        }
+        stinputtest {
+            applicationId "org.smarttube.inputtest"
+            targetSdkVersion project.properties.compileSdkVersion
+            matchingFallbacks = ['ststable']
+        }
+        stplaybacktest {
+            applicationId "org.smarttube.playbacktest"
+            versionNameSuffix "-eel2"
+            targetSdkVersion project.properties.compileSdkVersion
+            matchingFallbacks = ['ststable']
         }
         stfdroid {
             applicationId "app.smarttube.fdroid"

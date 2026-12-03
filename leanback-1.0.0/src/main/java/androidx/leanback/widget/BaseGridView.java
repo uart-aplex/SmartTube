@@ -16,13 +16,17 @@ package androidx.leanback.widget;
 import static androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.Gravity;
+import android.view.FocusFinder;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.RestrictTo;
 import androidx.leanback.R;
@@ -1011,18 +1015,107 @@ public abstract class BaseGridView extends RecyclerView {
     public boolean dispatchKeyEvent(KeyEvent event) {
         // MOD: Improve touchscreen and mouse support
         // Force enable keyboard mode (FOCUS_SCROLL_ALIGNED)
-        mLayoutManager.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED);
+        boolean pointerNavigation = supportsPointerNavigation() && isNavigationKey(event.getKeyCode());
+        mLayoutManager.setFocusScrollStrategy(pointerNavigation ? FOCUS_SCROLL_ITEM : FOCUS_SCROLL_ALIGNED);
 
         if (mOnKeyInterceptListener != null && mOnKeyInterceptListener.onInterceptKeyEvent(event)) {
             return true;
         }
+        if (pointerNavigation && event.getAction() == KeyEvent.ACTION_DOWN && mPointerNavigation) {
+            restoreVisiblePointerFocus();
+            mPointerNavigation = false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && isNavigationKey(event.getKeyCode()) && isInTouchMode()) {
+            View target = findFocus();
+            if (target == null || target == this) {
+                target = mLayoutManager.findViewByPosition(getSelectedPosition());
+                if (target == null && getChildCount() > 0) {
+                    target = getChildAt(0);
+                }
+            }
+            if (target != null && target != this) {
+                target.requestFocusFromTouch();
+            }
+        }
         if (super.dispatchKeyEvent(event)) {
             return true;
+        }
+        if (pointerNavigation && event.getAction() == KeyEvent.ACTION_DOWN) {
+            View focused = findFocus();
+            if (focused != null && focused != this && focused.getParent() != null) {
+                View next = FocusFinder.getInstance().findNextFocus(this, focused, keyDirection(event.getKeyCode()));
+                if (next != null && next != focused && next.requestFocus(keyDirection(event.getKeyCode()))) {
+                    return true;
+                }
+            }
         }
         return mOnUnhandledKeyListener != null && mOnUnhandledKeyListener.onUnhandledKey(event);
     }
 
     private int mPrevAction; // Enable clicks on cards
+    private boolean mMouseDrag;
+    private boolean mPointerNavigation;
+
+    private boolean supportsPointerNavigation() {
+        return getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+    }
+
+    private boolean isVisibleFocus(View view) {
+        Rect visible = new Rect();
+        return view != null && view != this && view.getLocalVisibleRect(visible)
+                && visible.width() >= view.getWidth() - 2 && visible.height() >= view.getHeight() - 2;
+    }
+
+    private void restoreVisiblePointerFocus() {
+        if (!supportsPointerNavigation() || !isShown() || isVisibleFocus(findFocus())) {
+            return;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = findVisibleCard(getChildAt(i));
+            if (child != null) {
+                mLayoutManager.setFocusScrollStrategy(FOCUS_SCROLL_ITEM);
+                if (child.requestFocusFromTouch()) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private View findVisibleCard(View view) {
+        if (!(view instanceof BaseGridView) && view.isFocusable() && isVisibleFocus(view)) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View result = findVisibleCard(group.getChildAt(i));
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static int keyDirection(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_UP: return View.FOCUS_UP;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return View.FOCUS_DOWN;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return View.FOCUS_LEFT;
+            default: return View.FOCUS_RIGHT;
+        }
+    }
+
+    @Override
+    public void onScrollStateChanged(int state) {
+        super.onScrollStateChanged(state);
+        if (state == SCROLL_STATE_IDLE && mPointerNavigation) {
+            post(this::restoreVisiblePointerFocus);
+        }
+    }
+
+    private static boolean isNavigationKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
     private boolean mSkipFirstTouch = true; // Fix ui position before real touches
 
     /**
@@ -1035,6 +1128,50 @@ public abstract class BaseGridView extends RecyclerView {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mPointerNavigation = true;
+            mMouseDrag = event.isFromSource(InputDevice.SOURCE_MOUSE)
+                    && (event.getButtonState() & MotionEvent.BUTTON_SECONDARY) == 0;
+        }
+        try {
+            return dispatchPointerTouchEvent(event);
+        } finally {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                mMouseDrag = false;
+            }
+        }
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        if (!mMouseDrag) {
+            return super.onInterceptTouchEvent(event);
+        }
+        MotionEvent touch = MotionEvent.obtain(event);
+        touch.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            return super.onInterceptTouchEvent(touch);
+        } finally {
+            touch.recycle();
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (!mMouseDrag) {
+            return super.onTouchEvent(event);
+        }
+        // Convert only RecyclerView's scrolling input, not events delivered to cards.
+        MotionEvent touch = MotionEvent.obtain(event);
+        touch.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            return super.onTouchEvent(touch);
+        } finally {
+            touch.recycle();
+        }
+    }
+
+    private boolean dispatchPointerTouchEvent(MotionEvent event) {
         // MOD: Improve touchscreen and mouse support
         // Force enable touch mode (FOCUS_SCROLL_PAGE)
         // Also, exclude clicks to avoid miss focus.

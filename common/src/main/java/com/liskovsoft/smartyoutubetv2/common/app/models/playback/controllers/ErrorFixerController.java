@@ -3,9 +3,13 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 import android.annotation.SuppressLint;
 import android.os.SystemClock;
 
+import com.google.android.exoplayer2.C;
+import com.google.android.exoplayer2.mediacodec.MediaCodecRenderer.DecoderErrorException;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -15,8 +19,10 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.DecoderErrorFallback;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector;
 import com.liskovsoft.smartyoutubetv2.common.misc.StartupPlaybackMonitor;
+import com.liskovsoft.smartyoutubetv2.common.misc.PlaybackStallMonitor;
 import com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector.OnLongBuffering;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -38,15 +44,28 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private int mSabrErrorFixAttempts;
     private long mLastForbiddenRecoveryMs;
     private final StartupPlaybackMonitor mStartupMonitor = new StartupPlaybackMonitor();
+    private final PlaybackStallMonitor mPlaybackStallMonitor = new PlaybackStallMonitor();
     private final Runnable mSamplePlayback = this::samplePlayback;
     private String mLoadedClient;
     private boolean mWatchingPlayback;
+    private String mProtocolErrorVideoId;
+    private int mProtocolErrorCount;
+    private String mDecoderErrorVideoId;
+    private int mDecoderErrorCount;
+    private FormatItem mDecoderVideoFallback;
+    private FormatItem mDecoderAudioFallback;
 
     private void samplePlayback() {
         if (!mWatchingPlayback || getPlayer() == null || getVideo() == null) return;
         if (!getPlayer().getPlayWhenReady()) {
             mStartupMonitor.resetObservation();
+            mPlaybackStallMonitor.resetObservation();
         } else if (isOfflineVideo() && getPlayer().getDurationMs() > 20_000) {
+            if (mPlaybackStallMonitor.sample(SystemClock.elapsedRealtime(), getPlayer().getPositionMs(),
+                    getPlayer().getDurationMs(), true)) {
+                recoverStartupClient("frozen-playback-clock");
+                return;
+            }
             StartupPlaybackMonitor.Result result = mStartupMonitor.sample(SystemClock.elapsedRealtime(),
                     getPlayer().getPositionMs(), getPlayer().isPlaying());
             if (result == StartupPlaybackMonitor.Result.RECOVER) {
@@ -89,18 +108,21 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     @Override
     public void onSeekPositionChanged(long positionMs) {
         mStartupMonitor.resetObservation();
+        mPlaybackStallMonitor.resetObservation();
     }
 
     @Override
     public void onPlayEnd() {
         stopWatchingPlayback();
         mStartupMonitor.resetObservation();
+        mPlaybackStallMonitor.resetObservation();
     }
 
     @Override
     public void onInit() {
         mVideoLoaderController = getController(VideoLoaderController.class);
         Log.i(TAG, "Playback diagnostics: quiet-http-v1");
+        Log.i(TAG, "Playback recovery: eel-playback-v2");
     }
 
     @Override
@@ -176,6 +198,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     public void onSeekEnd() {
         // Explicit seeks include SponsorBlock, restored positions and manual seeking.
         mStartupMonitor.resetObservation();
+        mPlaybackStallMonitor.resetObservation();
         mBufferingDetector.reset();
         // Needed to detect additional buffering (e.g. hanged clients).
         // Don't worry this event will be canceled by subsequent onPlay() or onPause() if everything is ok.
@@ -194,14 +217,25 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         mBufferingDetector.onStopBuffering();
         stopWatchingPlayback();
         mStartupMonitor.resetObservation();
+        mPlaybackStallMonitor.resetObservation();
     }
 
     @Override
     public void onNewVideo(Video item) {
+        if (item == null || !Helpers.equals(item.videoId, mDecoderErrorVideoId)) {
+            mDecoderErrorVideoId = item != null ? item.videoId : null;
+            mDecoderErrorCount = 0;
+            mDecoderVideoFallback = null;
+            mDecoderAudioFallback = null;
+        } else {
+            getPlayerData().setTempVideoFormat(mDecoderVideoFallback);
+            getPlayerData().setTempAudioFormat(mDecoderAudioFallback);
+        }
         mBufferingDetector.start();
         stopWatchingPlayback();
         mLoadedClient = null;
         mStartupMonitor.begin(item != null ? item.videoId : null);
+        mPlaybackStallMonitor.begin(item != null ? item.videoId : null);
         mStartupMonitor.onReload();
     }
 
@@ -210,6 +244,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         mBufferingDetector.reset();
         stopWatchingPlayback();
         mStartupMonitor.begin(null);
+        mPlaybackStallMonitor.begin(null);
     }
 
     @Override
@@ -232,7 +267,10 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
 
         // Handle SABR control responses before counting generic startup source failures.
-        if (applySabrReloadPlayerAction(error) || applySabrBackoffAction(error)) {
+        if (applyDecoderErrorAction(error)) {
+            return;
+        }
+        if (applySabrProtocolAction(error) || applySabrReloadPlayerAction(error) || applySabrBackoffAction(error)) {
             return;
         }
 
@@ -252,9 +290,67 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         applyEngineErrorAction(type, rendererIndex, error);
     }
 
-    /**
-     * SABR server sent ReloadPlayerResponse. It won't send any media until the player response is re-fetched with the token.
-     */
+    private boolean applySabrProtocolAction(Throwable error) {
+        Throwable signal = error;
+        while (signal != null && !(signal instanceof SabrProtocolError) && !(signal instanceof SabrPoTokenError)) {
+            signal = signal.getCause();
+        }
+        Video video = getVideo();
+        if (signal == null || video == null || getPlayer() == null) {
+            return false;
+        }
+        if (!Helpers.equals(video.videoId, mProtocolErrorVideoId)) {
+            mProtocolErrorVideoId = video.videoId;
+            mProtocolErrorCount = 0;
+        }
+        // A refused config needs a fresh response, not another request with the same config.
+        if (signal instanceof SabrProtocolError && ++mProtocolErrorCount == 1) {
+            YouTubeServiceManager.instance().reloadPlayerResponse(video.videoId, null);
+        } else {
+            YouTubeServiceManager.instance().switchNextClientNow();
+        }
+        video.pendingPosMs = Math.max(0, getPlayer().getPositionMs());
+        MessageHelpers.showLongMessage(getContext(), "Fixing stalled client...");
+        mVideoLoaderController.reloadVideo();
+        return true;
+    }
+
+    private boolean applyDecoderErrorAction(Throwable error) {
+        Throwable signal = error;
+        while (signal != null && !(signal instanceof DecoderErrorException)) {
+            signal = signal.getCause();
+        }
+        if (signal == null || getPlayer() == null || getVideo() == null) {
+            return false;
+        }
+        DecoderErrorException failure = (DecoderErrorException) signal;
+        Log.w(TAG, "Decoder recovery: track=%s, decoder=%s, failure=%s",
+                failure.trackType, failure.decoderName, mDecoderErrorCount + 1);
+        if (++mDecoderErrorCount > 1) {
+            if (failure.trackType == C.TRACK_TYPE_VIDEO) {
+                FormatItem fallback = DecoderErrorFallback.getVideoFormat(failure.format);
+                if (fallback != null) {
+                    mDecoderVideoFallback = fallback;
+                    getPlayerData().setTempVideoFormat(fallback);
+                }
+            } else if (failure.trackType == C.TRACK_TYPE_AUDIO) {
+                String language = failure.format != null ? failure.format.language : null;
+                if (language == null && getPlayer().getAudioFormat() != null) {
+                    language = getPlayer().getAudioFormat().getLanguage();
+                }
+                FormatItem fallback = DecoderErrorFallback.getAudioFormat(failure.format, language);
+                if (fallback != null) {
+                    mDecoderAudioFallback = fallback;
+                    getPlayerData().setTempAudioFormat(fallback);
+                }
+            }
+        }
+        // Restart preserves temporary formats; a full reload clears them before reopening.
+        mVideoLoaderController.restartEngine();
+        return true;
+    }
+
+    /** Reload the player response with the token requested by the server. */
     private boolean applySabrReloadPlayerAction(Throwable error) {
         SabrReloadPlayerError reloadError = null;
         Video video = getVideo();

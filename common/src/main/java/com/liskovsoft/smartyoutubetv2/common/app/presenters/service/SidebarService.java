@@ -25,9 +25,9 @@ public class SidebarService implements ProfileChangeListener {
     private final Map<Integer, Integer> mDefaultSections = new LinkedHashMap<>();
     private final AppPrefs mPrefs;
     private boolean mIsSettingsSectionEnabled;
-    private boolean mIsMixesSectionInitialized;
     private int mBootSectionId;
     private final static int RESERVED_ID = 100;
+    private static final int REMOVED_MIXES_SECTION_ID = 23;
 
     private SidebarService(Context context) {
         mContext = context.getApplicationContext();
@@ -239,7 +239,6 @@ public class SidebarService implements ProfileChangeListener {
     private void initSections() {
         mDefaultSections.put(R.string.header_notifications, MediaGroup.TYPE_NOTIFICATIONS);
         mDefaultSections.put(R.string.header_home, MediaGroup.TYPE_HOME);
-        mDefaultSections.put(R.string.header_mixes, MediaGroup.TYPE_MIXES);
         mDefaultSections.put(R.string.header_shorts, MediaGroup.TYPE_SHORTS);
         mDefaultSections.put(R.string.header_trending, MediaGroup.TYPE_TRENDING);
         mDefaultSections.put(R.string.header_kids_home, MediaGroup.TYPE_KIDS_HOME);
@@ -297,7 +296,6 @@ public class SidebarService implements ProfileChangeListener {
         mPinnedItems = Helpers.parseList(split, 0, Video::fromString);
         mBootSectionId = Helpers.parseInt(split, 1, MediaGroup.TYPE_HOME);
         mIsSettingsSectionEnabled = Helpers.parseBoolean(split, 2, true);
-        mIsMixesSectionInitialized = Helpers.parseBoolean(split, 3, false);
 
         transferOldPinnedItems();
 
@@ -309,9 +307,12 @@ public class SidebarService implements ProfileChangeListener {
         enableSection(MediaGroup.TYPE_SETTINGS, true);
 
         cleanupPinnedItems();
-        if (!mIsMixesSectionInitialized) {
-            mIsMixesSectionInitialized = true;
-            enableSection(MediaGroup.TYPE_MIXES, true);
+        boolean removedMixes = mPinnedItems.removeIf(item -> item.sectionId == REMOVED_MIXES_SECTION_ID);
+        if (mBootSectionId == REMOVED_MIXES_SECTION_ID) {
+            mBootSectionId = MediaGroup.TYPE_HOME;
+            removedMixes = true;
+        }
+        if (removedMixes) {
             persistState();
         }
     }
@@ -329,7 +330,7 @@ public class SidebarService implements ProfileChangeListener {
     }
 
     public void persistState() {
-        mPrefs.setSidebarData(Helpers.mergeData(mPinnedItems, mBootSectionId, mIsSettingsSectionEnabled, mIsMixesSectionInitialized));
+        mPrefs.setSidebarData(Helpers.mergeData(mPinnedItems, mBootSectionId, mIsSettingsSectionEnabled));
     }
 
     @Override
