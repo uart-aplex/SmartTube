@@ -8,7 +8,6 @@ import com.google.android.exoplayer2.mediacodec.MediaCodecRenderer.DecoderErrorE
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
-import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -135,16 +134,30 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     }
 
     @Override
-    public void onLongBuffering() {
-        if (getPlayer() == null) {
+    public void onTickle() {
+        handleTickleErrorsIfNeeded();
+    }
+
+    private void handleTickleErrorsIfNeeded() {
+        // Handle only those errors that happened without a buffering
+        if (getPlayer() == null || !getPlayer().getPlayWhenReady() || getPlayer().isPlaying() || mBufferingDetector.isBuffering()) {
             return;
         }
 
-        Throwable error = getPlayer().getUnthrownError();
+        handleUnthrownErrors();
+    }
 
-        if (error != null) {
-            runEngineErrorAction(PlayerEventListener.ERROR_TYPE_UNEXPECTED, PlayerEventListener.RENDERER_INDEX_UNKNOWN, error);
-        } else if (isStreamEnded() || isVideoNearEnd()) {
+    @Override
+    public void onLongBuffering() {
+        if (getPlayer() == null || !getPlayer().getPlayWhenReady()) {
+            return;
+        }
+
+        if (handleUnthrownErrors()) {
+            return;
+        }
+
+        if (isStreamEnded() || isVideoNearEnd()) {
             // SABR may never deliver the tail of the last segment, so the engine never reaches STATE_ENDED.
             // Reloading here restarts the video from 0 (position near the end is treated as 'watched').
             getMainController().onPlayEnd();
@@ -292,7 +305,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     private boolean applySabrProtocolAction(Throwable error) {
         Throwable signal = error;
-        while (signal != null && !(signal instanceof SabrProtocolError) && !(signal instanceof SabrPoTokenError)) {
+        // Token errors use upstream's position-aware recovery instead of the older port's immediate switch.
+        while (signal != null && !(signal instanceof SabrProtocolError)) {
             signal = signal.getCause();
         }
         Video video = getVideo();
@@ -503,7 +517,9 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             restartEngine = false;
         } else if (type == PlayerEventListener.ERROR_TYPE_UNEXPECTED) {
             if (error instanceof SabrPoTokenError) {
-                YouTubeServiceManager.instance().switchNextClient();
+                if (getPlayer() != null && getPlayer().getPositionMs() > 58_000) {
+                    YouTubeServiceManager.instance().switchNextClient();
+                }
             } else if (error instanceof NullPointerException) {
                 // SABR extractor throws NPE on subtitle error
                 // NOTE: the engine should be restarted
@@ -718,5 +734,20 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             // This helps to persist the format between engine restart
             getPlayerData().setTempVideoFormat(formatItem);
         }
+    }
+
+    private boolean handleUnthrownErrors() {
+        if (getPlayer() == null) {
+            return false;
+        }
+
+        Throwable error = getPlayer().getUnthrownError();
+
+        if (error != null) {
+            runEngineErrorAction(PlayerEventListener.ERROR_TYPE_UNEXPECTED, PlayerEventListener.RENDERER_INDEX_UNKNOWN, error);
+            return true;
+        }
+
+        return false;
     }
 }

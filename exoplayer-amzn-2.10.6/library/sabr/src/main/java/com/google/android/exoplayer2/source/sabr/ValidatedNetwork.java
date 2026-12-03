@@ -8,24 +8,25 @@ import androidx.annotation.Nullable;
  * would keep the player off its media network for half an hour (see GoogleVideoHosts#markNetworkFailed).
  */
 public final class ValidatedNetwork {
-    public interface Supplier {
+    /** Replacements for java.util.function.BooleanSupplier that needs API 24 */
+    public interface BooleanSupplier {
         boolean getAsBoolean();
     }
 
-    private static volatile @Nullable Supplier sSupplier;
+    private static volatile @Nullable BooleanSupplier sSupplier;
 
     private ValidatedNetwork() {
     }
 
-    public static void setSupplier(@Nullable Supplier supplier) {
+    public static void setSupplier(@Nullable BooleanSupplier supplier) {
         sSupplier = supplier;
     }
 
     /**
-     * True when the app didn't say (e.g. in tests): today's behaviour
+     * True when the app didn't say (e.g. in tests): today's behavior
      */
     public static boolean isAvailable() {
-        Supplier supplier = sSupplier;
+        BooleanSupplier supplier = sSupplier;
 
         return supplier == null || supplier.getAsBoolean();
     }

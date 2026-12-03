@@ -31,6 +31,43 @@ import static org.junit.Assert.assertFalse;
 @Config(sdk = 28)
 public class SabrRecoveryMergeTest {
     @Test
+    public void tickleChecksErrorsOnlyWhenPlaybackShouldRunButIsNotPlaying() {
+        HostController controller = new HostController();
+        controller.playWhenReady = false;
+        controller.onTickle();
+        assertEquals(0, controller.errorQueries);
+        controller.playWhenReady = true;
+        controller.playing = true;
+        controller.onTickle();
+        assertEquals(0, controller.errorQueries);
+        controller.playing = false;
+        controller.onTickle();
+        assertEquals(1, controller.errorQueries);
+    }
+
+    @Test
+    public void tokenFailureIsNotInterceptedByLegacyProtocolRecovery() throws Exception {
+        HostController controller = new HostController();
+        Method recovery = ErrorFixerController.class.getDeclaredMethod("applySabrProtocolAction", Throwable.class);
+        recovery.setAccessible(true);
+        assertFalse((Boolean) recovery.invoke(controller, new SabrPoTokenError("test")));
+        assertFalse((Boolean) recovery.invoke(controller, new IOException(new SabrPoTokenError("test"))));
+        assertEquals(0, controller.loader.reloads);
+    }
+
+    @Test
+    public void pausedVideoDoesNotRecoverOnLongBuffering() {
+        HostController controller = new HostController();
+        controller.positionMs = 58_000L;
+        controller.playWhenReady = false;
+        controller.onInit();
+        controller.onLongBuffering();
+        assertEquals(0, controller.ends);
+        assertEquals(0, controller.loader.reloads);
+        controller.onFinish();
+    }
+
+    @Test
     public void bufferingNearVideoEndFinishesInsteadOfReloading() {
         HostController controller = new HostController();
         controller.positionMs = 58_000L;
@@ -133,6 +170,9 @@ public class SabrRecoveryMergeTest {
         final RecordingLoader loader = new RecordingLoader();
         long positionMs;
         long durationMs = 60_000L;
+        boolean playWhenReady = true;
+        boolean playing;
+        int errorQueries;
         int ends;
         final PlayerEventListener main = (PlayerEventListener) Proxy.newProxyInstance(
                 PlayerEventListener.class.getClassLoader(), new Class<?>[]{PlayerEventListener.class},
@@ -146,6 +186,9 @@ public class SabrRecoveryMergeTest {
                 (proxy, method, args) -> {
                     if (method.getName().equals("getDurationMs")) return durationMs;
                     if (method.getName().equals("getPositionMs")) return positionMs;
+                    if (method.getName().equals("getPlayWhenReady")) return playWhenReady;
+                    if (method.getName().equals("isPlaying")) return playing;
+                    if (method.getName().equals("getUnthrownError")) errorQueries++;
                     if (method.getReturnType() == boolean.class) return false;
                     return null;
                 });
