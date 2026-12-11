@@ -5,10 +5,11 @@ import android.os.SystemClock;
 
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.mediacodec.MediaCodecRenderer.DecoderErrorException;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.PoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
-import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -283,7 +284,15 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         if (applyDecoderErrorAction(error)) {
             return;
         }
-        if (applySabrProtocolAction(error) || applySabrReloadPlayerAction(error) || applySabrBackoffAction(error)) {
+        if (applySabrProtocolAction(error)) {
+            return;
+        }
+
+        // Unwrap the engine's source error before using upstream's unified SABR recovery.
+        if (error != null && error.getCause() != null) {
+            error = error.getCause();
+        }
+        if (applySabrErrorAction(error)) {
             return;
         }
 
@@ -364,72 +373,42 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         return true;
     }
 
-    /** Reload the player response with the token requested by the server. */
-    private boolean applySabrReloadPlayerAction(Throwable error) {
-        SabrReloadPlayerError reloadError = null;
+    private boolean applySabrErrorAction(Throwable error) {
         Video video = getVideo();
 
-        Throwable cause = error.getCause();
-        if (cause instanceof SabrReloadPlayerError) {
-            reloadError = (SabrReloadPlayerError) cause;
-        }
-
-        if (reloadError == null || video == null) {
+        if (!(error instanceof SabrStreamError) || video == null || checkAttempts(video)) {
             return false;
         }
 
-        if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)) {
-            mSabrErrorFixVideoId = video.videoId;
-            mSabrErrorFixAttempts = 0;
-        }
-
-        // Reload doesn't help. Fallback to the common error handling (switch the client).
-        if (++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS) {
+        if (error instanceof SabrReloadPlayerError) {
+            // SABR server sent ReloadPlayerResponse. It won't send any media until the player response is re-fetched with the token.
+            SabrReloadPlayerError reloadError = (SabrReloadPlayerError) error;
+            YouTubeServiceManager.instance().reloadPlayerResponse(video.videoId, reloadError.reloadPlaybackToken);
+        } else if (error instanceof SabrBackoffError) {
+            // The server told us to back off, honor it instead of re-requesting
+            // immediately - otherwise we burn exactly the waiting period the server asked for.
+            // SABR may hang if the server issues a high backoffTime
+            YouTubeServiceManager.instance().invalidateFormatCache();
+        } else if (error instanceof PoTokenError) {
+            // SABR server stopped sending media pending the poToken's attestation
+            YouTubeServiceManager.instance().switchNextClient();
+        } else {
             return false;
         }
 
-        MessageHelpers.showLongMessage(getContext(), "%s. Attempt: %s", reloadError.getMessage(), mSabrErrorFixAttempts);
-
-        YouTubeServiceManager.instance().reloadPlayerResponse(video.videoId, reloadError.reloadPlaybackToken);
+        MessageHelpers.showLongMessage(getContext(), "%s. Attempt: %s", error.getMessage(), mSabrErrorFixAttempts);
         mVideoLoaderController.reloadVideo();
-
         return true;
     }
 
-    /**
-     * The server told us to back off, honor it instead of re-requesting
-     * immediately - otherwise we burn exactly the waiting period the server asked for.
-     */
-    private boolean applySabrBackoffAction(Throwable error) {
-        SabrBackoffError backoffError = null;
-        Video video = getVideo();
-
-        Throwable cause = error.getCause();
-        if (cause instanceof SabrBackoffError) {
-            backoffError = (SabrBackoffError) cause;
-        }
-
-        if (backoffError == null || video == null) {
-            return false;
-        }
-
+    private boolean checkAttempts(Video video) {
         if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)) {
             mSabrErrorFixVideoId = video.videoId;
             mSabrErrorFixAttempts = 0;
         }
 
         // Reload doesn't help. Fallback to the common error handling (switch the client).
-        if (++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS) {
-            return false;
-        }
-
-        MessageHelpers.showLongMessage(getContext(), "%s. Attempt: %s", backoffError.getMessage(), mSabrErrorFixAttempts);
-
-        // SABR may hang if the server issues a high backoffTime
-        YouTubeServiceManager.instance().invalidateFormatCache();
-        mVideoLoaderController.reloadVideo();
-
-        return true;
+        return ++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS;
     }
 
     private void applyEngineErrorAction(int type, int rendererIndex, Throwable error) {
@@ -445,7 +424,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             if (!getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
                 switchNextEngine();
             }
-        } else if (error instanceof OutOfMemoryError || (error != null && error.getCause() instanceof OutOfMemoryError)) {
+        } else if (error instanceof OutOfMemoryError) {
             if (getPlayerTweaksData().getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP) {
                 // OkHttp has memory leak problems
                 enableFasterDataSource();
@@ -516,10 +495,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             getPlayerData().setFormat(FormatItem.AUDIO_HQ_MP4A);
             restartEngine = false;
         } else if (type == PlayerEventListener.ERROR_TYPE_UNEXPECTED) {
-            if (error instanceof SabrPoTokenError) {
-                if (getPlayer() != null && getPlayer().getPositionMs() > 58_000) {
-                    YouTubeServiceManager.instance().switchNextClient();
-                }
+            if (error instanceof PoTokenError) {
+                YouTubeServiceManager.instance().switchNextClient();
             } else if (error instanceof NullPointerException) {
                 // SABR extractor throws NPE on subtitle error
                 // NOTE: the engine should be restarted
@@ -744,6 +721,9 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         Throwable error = getPlayer().getUnthrownError();
 
         if (error != null) {
+            if (error instanceof PoTokenError && getPlayer().getPositionMs() < 58_000) {
+                return true;
+            }
             runEngineErrorAction(PlayerEventListener.ERROR_TYPE_UNEXPECTED, PlayerEventListener.RENDERER_INDEX_UNKNOWN, error);
             return true;
         }

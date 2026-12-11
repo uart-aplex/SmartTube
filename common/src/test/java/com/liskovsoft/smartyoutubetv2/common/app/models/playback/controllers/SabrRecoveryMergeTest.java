@@ -6,7 +6,8 @@ import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
-import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.PoTokenError;
+import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart.PoTokenStatus;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
@@ -50,8 +51,8 @@ public class SabrRecoveryMergeTest {
         HostController controller = new HostController();
         Method recovery = ErrorFixerController.class.getDeclaredMethod("applySabrProtocolAction", Throwable.class);
         recovery.setAccessible(true);
-        assertFalse((Boolean) recovery.invoke(controller, new SabrPoTokenError("test")));
-        assertFalse((Boolean) recovery.invoke(controller, new IOException(new SabrPoTokenError("test"))));
+        assertFalse((Boolean) recovery.invoke(controller, new PoTokenError(PoTokenStatus.PENDING)));
+        assertFalse((Boolean) recovery.invoke(controller, new IOException(new PoTokenError(PoTokenStatus.PENDING))));
         assertEquals(0, controller.loader.reloads);
     }
 
@@ -134,9 +135,9 @@ public class SabrRecoveryMergeTest {
         HostController controller = new HostController();
         controller.onInit();
         controller.onNewVideo(controller.video);
-        Method recovery = ErrorFixerController.class.getDeclaredMethod("applySabrBackoffAction", Throwable.class);
+        Method recovery = ErrorFixerController.class.getDeclaredMethod("applySabrErrorAction", Throwable.class);
         recovery.setAccessible(true);
-        IOException error = new IOException(new SabrBackoffError(20_000));
+        SabrBackoffError error = new SabrBackoffError(20_000);
         assertTrue((Boolean) recovery.invoke(controller, error));
         assertFalse((Boolean) recovery.invoke(controller, error));
         assertEquals(1, controller.loader.reloads);
@@ -153,7 +154,7 @@ public class SabrRecoveryMergeTest {
         assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(C.DATA_TYPE_MEDIA, 0,
                 new IOException(new SabrProtocolError("sabr.malformed_config", 2, 400)), 1));
         assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(C.DATA_TYPE_MEDIA, 0,
-                new IOException(new SabrPoTokenError("test")), 1));
+                new IOException(new PoTokenError(PoTokenStatus.PENDING)), 1));
     }
 
     private static class RecordingLoader extends VideoLoaderController {
