@@ -27,6 +27,7 @@ import com.google.android.exoplayer2.source.SampleStream;
 import com.google.android.exoplayer2.source.SequenceableLoader;
 import com.google.android.exoplayer2.upstream.Allocator;
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
+import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy;
 import com.google.android.exoplayer2.upstream.Loader;
 import com.google.android.exoplayer2.upstream.Loader.LoadErrorAction;
@@ -497,7 +498,14 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
                 loadable.type, loadDurationMs, error, errorCount)
             : C.TIME_UNSET;
     LoadErrorAction loadErrorAction = null;
-    if (chunkSource.onChunkLoadError(loadable, cancelable, error, blacklistDurationMs)) {
+    // A rate-limited external subtitle must not fail the audio/video streams.
+    boolean rateLimitedSubtitle = cancelable
+        && primaryTrackType == C.TRACK_TYPE_TEXT
+        && loadable instanceof SingleSampleMediaChunk
+        && error instanceof InvalidResponseCodeException
+        && ((InvalidResponseCodeException) error).responseCode == 429;
+    if (rateLimitedSubtitle
+        || chunkSource.onChunkLoadError(loadable, cancelable, error, blacklistDurationMs)) {
       if (cancelable) {
         loadErrorAction = Loader.DONT_RETRY;
         if (isMediaChunk) {
@@ -506,6 +514,10 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
           if (mediaChunks.isEmpty()) {
             pendingResetPositionUs = lastSeekPositionUs;
           }
+        }
+        if (rateLimitedSubtitle) {
+          pendingResetPositionUs = C.TIME_UNSET;
+          loadingFinished = true;
         }
       } else {
         Log.w(TAG, "Ignoring attempt to cancel non-cancelable load.");

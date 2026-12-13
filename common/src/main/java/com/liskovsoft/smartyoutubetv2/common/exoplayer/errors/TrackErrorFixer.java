@@ -252,8 +252,32 @@ public class TrackErrorFixer extends DefaultMediaSourceEventListener {
     }
 
     @Override
+    public void onLoadCompleted(int windowIndex, @Nullable MediaPeriodId mediaPeriodId,
+                                LoadEventInfo loadEventInfo, MediaLoadData mediaLoadData) {
+        logSubtitleLoad(loadEventInfo, "completed");
+    }
+
+    private void logSubtitleLoad(LoadEventInfo info, String result) {
+        android.net.Uri uri = info.dataSpec.uri;
+        if (!"/api/timedtext".equals(uri.getPath())) {
+            return;
+        }
+        Log.d(TAG, "Subtitle load %s: lang=%s target=%s format=%s bytes=%s", result,
+                subtitleParam(uri, "lang"), subtitleParam(uri, "tlang"),
+                subtitleParam(uri, "fmt"), info.bytesLoaded);
+    }
+
+    private String subtitleParam(android.net.Uri uri, String key) {
+        String value = uri.getQueryParameter(key);
+        return value != null && value.matches("[a-zA-Z0-9-]{1,24}") ? value : "-";
+    }
+
+    @Override
     public void onLoadError(int windowIndex, @Nullable MediaPeriodId mediaPeriodId, LoadEventInfo loadEventInfo,
                             MediaLoadData mediaLoadData, IOException error, boolean wasCanceled) {
+        logSubtitleLoad(loadEventInfo, error instanceof InvalidResponseCodeException
+                ? "HTTP " + ((InvalidResponseCodeException) error).responseCode
+                : error.getClass().getSimpleName());
         fixError(error);
     }
 }
