@@ -37,10 +37,12 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.SectionPr
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.common.misc.AppDataSourceManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.AiChannelFilter;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -59,6 +61,7 @@ import io.reactivex.disposables.Disposable;
 
 public class BrowsePresenter extends BasePresenter<BrowseView> implements SectionPresenter, VideoGroupPresenter, AccountChangeListener {
     private static final String TAG = BrowsePresenter.class.getSimpleName();
+    private static final String HIDE_AI_CHANNELS = "hide_ai_channels";
     @SuppressLint("StaticFieldLeak")
     private static BrowsePresenter sInstance;
     private final List<BrowseSection> mSections;
@@ -70,6 +73,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private final Map<Integer, BrowseSection> mSectionsMapping;
     private final AppDataSourceManager mDataSourcePresenter;
     private final BrowseProcessorManager mBrowseProcessor;
+    private final AiChannelFilter mAiChannelFilter = new AiChannelFilter();
     private final List<Disposable> mActions;
     private final Runnable mRefreshSection = this::refresh;
     private BrowseSection mCurrentSection;
@@ -633,6 +637,26 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         refresh(true);
     }
 
+    public boolean isAiChannelFilterEnabled() {
+        return Boolean.parseBoolean(AppPrefs.instance(getContext()).getProfileData(HIDE_AI_CHANNELS));
+    }
+
+    public void setAiChannelFilterEnabled(boolean enabled) {
+        AppPrefs.instance(getContext()).setProfileData(HIDE_AI_CHANNELS, Boolean.toString(enabled));
+        refreshHomeForAiFilter();
+    }
+
+    private void refreshHomeForAiFilter() {
+        if (getView() != null && isHomeSection()) {
+            refresh(false);
+        }
+    }
+
+    private Helpers.Filter<Video> getHomeCardFilter(BrowseSection section) {
+        return section != null && section.getId() == MediaGroup.TYPE_HOME && isAiChannelFilterEnabled()
+                ? video -> !mAiChannelFilter.hides(video) : null;
+    }
+
     public void refresh(boolean focusOnContent) {
         updateCurrentSection();
         if (focusOnContent && getView() != null) {
@@ -742,6 +766,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         AtomicInteger groupIndex = new AtomicInteger(-1);
 
+        if (section.getId() == MediaGroup.TYPE_HOME && isAiChannelFilterEnabled()) {
+            mAiChannelFilter.load(getContext(), () -> {
+                if (isAiChannelFilterEnabled()) {
+                    refreshHomeForAiFilter();
+                }
+            });
+        }
+
         Disposable updateAction = groups
                 .subscribe(
                         mediaGroups -> {
@@ -755,7 +787,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                     continue;
                                 }
 
-                                VideoGroup videoGroup = VideoGroup.from(mediaGroup, section, groupIndex.incrementAndGet());
+                                Helpers.Filter<Video> filter = getHomeCardFilter(section);
+                                VideoGroup videoGroup = VideoGroup.from(mediaGroup, section, groupIndex.get() + 1, filter);
+                                if (filter != null && videoGroup.isEmpty()) {
+                                    continue;
+                                }
+                                groupIndex.incrementAndGet();
 
                                 if (TextUtils.isEmpty(videoGroup.getTitle())) {
                                     videoGroup.setTitle(getContext().getString(R.string.suggestions));
@@ -869,7 +906,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                         continueGroup -> {
                             getView().showProgressBar(false);
 
-                            VideoGroup videoGroup = VideoGroup.from(group, continueGroup);
+                            Helpers.Filter<Video> filter = getHomeCardFilter(group.getSection());
+                            VideoGroup videoGroup = VideoGroup.from(group, continueGroup, filter);
+                            if (filter != null && videoGroup.isEmpty()) {
+                                return;
+                            }
                             getView().updateSection(videoGroup);
                             mBrowseProcessor.process(videoGroup);
 

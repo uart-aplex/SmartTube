@@ -97,6 +97,11 @@ public class VideoGroup {
     }
 
     public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition) {
+        return from(mediaGroup, section, groupPosition, null);
+    }
+
+    public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition,
+                                  Helpers.Filter<Video> filter) {
         VideoGroup videoGroup = new VideoGroup();
         videoGroup.mSection = section;
         videoGroup.mPosition = groupPosition;
@@ -120,13 +125,19 @@ public class VideoGroup {
         for (MediaItem item : mediaGroup.getMediaItems()) {
             Video video = Video.from(item);
 
-            videoGroup.add(video);
+            if (filter == null || filter.test(video)) {
+                videoGroup.add(video);
+            }
         }
 
         return videoGroup;
     }
 
     public static VideoGroup from(VideoGroup baseGroup, MediaGroup mediaGroup) {
+        return from(baseGroup, mediaGroup, null);
+    }
+
+    public static VideoGroup from(VideoGroup baseGroup, MediaGroup mediaGroup, Helpers.Filter<Video> filter) {
         baseGroup.mMediaGroup = mediaGroup;
 
         if (mediaGroup == null) {
@@ -141,7 +152,9 @@ public class VideoGroup {
         for (MediaItem item : mediaGroup.getMediaItems()) {
             Video video = Video.from(item);
 
-            baseGroup.add(video);
+            if (filter == null || filter.test(video)) {
+                baseGroup.add(video);
+            }
         }
 
         baseGroup.mAction = ACTION_APPEND;

@@ -785,4 +785,6 @@
     <string name="weather_showers">Showers</string>
     <string name="weather_snow_showers">Snow showers</string>
     <string name="weather_thunderstorm">Thunderstorm</string>
+    <string name="ai_channel_filter_on">Hide AI channels: On</string>
+    <string name="ai_channel_filter_off">Hide AI channels: Off</string>
 </resources>

@@ -92,6 +92,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
             return;
         }
 
+        appendAiChannelFilterButton();
         appendReturnToBackgroundVideoButton();
         appendRefreshButton();
         appendUnpinVideoFromSidebarButton();
@@ -123,6 +124,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
             return;
         }
 
+        appendAiChannelFilterButton();
         appendReturnToBackgroundVideoButton();
         appendRefreshButton();
         appendUnpinVideoFromSidebarButton();
@@ -143,6 +145,19 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
             String title = mSection != null ? mSection.getTitle() : null;
             mDialogPresenter.showDialog(title, this::disposeActions);
         }
+    }
+
+    private void appendAiChannelFilterButton() {
+        if (mSection == null || mSection.getId() != MediaGroup.TYPE_HOME) {
+            return;
+        }
+        BrowsePresenter browse = BrowsePresenter.instance(getContext());
+        boolean enabled = browse.isAiChannelFilterEnabled();
+        int label = enabled ? R.string.ai_channel_filter_on : R.string.ai_channel_filter_off;
+        mDialogPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(label), item -> {
+            mDialogPresenter.closeDialog();
+            browse.setAiChannelFilterEnabled(!enabled);
+        }));
     }
 
     private void appendRefreshButton() {

@@ -782,4 +782,6 @@
   <string name="weather_showers">陣雨</string>
   <string name="weather_snow_showers">陣雪</string>
   <string name="weather_thunderstorm">雷雨</string>
+  <string name="ai_channel_filter_on">隱藏 AI 頻道：開</string>
+  <string name="ai_channel_filter_off">隱藏 AI 頻道：關</string>
 </resources>
