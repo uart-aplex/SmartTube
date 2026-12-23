@@ -1,8 +1,15 @@
-## Local playback-fix baseline
+## Fork handoff: SmartTube 33.01 (2026-12-23)
+
+**Start here after a workspace restore:** [recovery, builds, ONN test results and next steps](docs/HANDOFF_33.01_TRANSLATE_20261223.md).
+The Git tag `snapshot-33.01-translate-20261223` pins the source and submodules.
+The on-device translation fallback is in **SmartTube Translate Test** (`sttranslate`),
+not the regular Stable or Beta APK.
+
+## Earlier playback-fix baselines
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.74 Beta with the local stable package ID. See [the current upgrade notes](docs/UPGRADE_32.74.md).
+The earlier 32.74 Beta integration used the local stable package ID. See [the 32.74 upgrade notes](docs/UPGRADE_32.74.md).
 The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
