@@ -1,0 +1,6 @@
+<resources>
+    <string name="caption_translation_preparing">YouTube 翻譯暫時無法使用，正在準備本機翻譯…</string>
+    <string name="caption_translation_ready">本機字幕翻譯已就緒</string>
+    <string name="caption_translation_unavailable">本機翻譯暫時無法使用，先顯示原文字幕</string>
+    <string name="caption_language_unsupported">本機翻譯不支援 %1$s，改為顯示原文字幕</string>
+</resources>

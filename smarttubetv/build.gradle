@@ -24,6 +24,9 @@ buildscript {
 
 apply plugin: 'com.android.application'
 
+// Opt in for modern Stable devices without raising the regular build's API 17 floor.
+def stableLocalCaptions = (project.findProperty('stableLocalCaptions') ?: 'false').toBoolean()
+
 // The parallel input-test package has no Firebase project configuration.
 tasks.configureEach { task ->
     if ((task.name.startsWith('processStinputtest') || task.name.startsWith('processStplaybacktest') || task.name.startsWith('processSttranslate')) && task.name.endsWith('GoogleServices')) {
@@ -68,6 +71,7 @@ android {
         versionName "33.01"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "long", "TIMESTAMP", System.currentTimeMillis() + "L"
+        buildConfigField "int", "ROBOLECTRIC_SDK", "28"
 
         // More info: http://myhexaville.com/2017/03/10/android-multidex/
         // Additionally, you should extend your application from MultiDexApplication
@@ -173,6 +177,11 @@ android {
         ststable {
             applicationId "org.smarttube.stable"
             targetSdkVersion project.properties.compileSdkVersion
+            if (stableLocalCaptions) {
+                minSdkVersion 29
+                versionNameSuffix "-captions"
+                buildConfigField "int", "ROBOLECTRIC_SDK", "30"
+            }
         }
         stinputtest {
             applicationId "org.smarttube.inputtest"
@@ -182,6 +191,7 @@ android {
         sttranslate {
             applicationId "org.smarttube.translate"
             minSdkVersion 29
+            buildConfigField "int", "ROBOLECTRIC_SDK", "30"
             versionNameSuffix "-translate"
             targetSdkVersion project.properties.compileSdkVersion
             matchingFallbacks = ['ststable']
@@ -203,10 +213,24 @@ android {
             }
         }
     }
+
+    sourceSets {
+        sttranslate.java.srcDir 'src/localCaptions/java'
+        sttranslate.res.srcDir 'src/localCaptions/res'
+        if (stableLocalCaptions) {
+            ststable.java.srcDir 'src/localCaptions/java'
+            ststable.res.srcDir 'src/localCaptions/res'
+            ststable.manifest.srcFile 'src/localCaptions/AndroidManifest.xml'
+        }
+    }
 }
 
 dependencies {
-    sttranslateImplementation 'com.google.mlkit:translate:17.0.3'
+    def translator = 'com.google.mlkit:translate:17.0.3'
+    sttranslateImplementation translator
+    if (stableLocalCaptions) {
+        ststableImplementation translator
+    }
     implementation fileTree(include: ['*.jar'], dir: 'libs')
 
     implementation 'androidx.leanback:leanback:' + leanbackXVersion

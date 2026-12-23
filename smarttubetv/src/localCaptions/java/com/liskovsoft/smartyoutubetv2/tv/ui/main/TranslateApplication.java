@@ -13,17 +13,15 @@ import com.google.mlkit.common.model.DownloadConditions;
 import com.google.mlkit.nl.translate.Translation;
 import com.google.mlkit.nl.translate.Translator;
 import com.google.mlkit.nl.translate.TranslatorOptions;
-import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
-import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
-import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.tv.R;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
-public final class TranslateApplication extends MainApplication {
-    private static final String TAG = "LocalCaptions";
+public class TranslateApplication extends MainApplication {
+    protected static final String TAG = "LocalCaptions";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final LruCache<String, String> cache = new LruCache<>(800);
     private final AtomicReference<Runnable> pending = new AtomicReference<>();
@@ -32,54 +30,23 @@ public final class TranslateApplication extends MainApplication {
     private int hits, requests;
     private String modelLanguage;
     private String failedLanguage;
+    private long retryAfter;
 
     @Override public void onCreate() {
         super.onCreate();
         if (!getPackageName().equals(getProcessName())) return;
         WebvttDecoder.translator = this::lookup;
-        new android.os.Handler(getMainLooper()).post(() -> selectChinese(60));
-    }
-
-    // In this test flavor, exercise native Chinese first and YouTube translations second.
-    private void selectChinese(int attempts) {
-        PlaybackView player = PlaybackPresenter.instance(this).getPlayer();
-        List<FormatItem> tracks = player == null ? null : player.getSubtitleFormats();
-        if (tracks != null && tracks.size() > 1 && player.isPlaying() && player.getPositionMs() >= 5000) {
-            FormatItem best = null;
-            int bestRank = Integer.MAX_VALUE;
-            for (FormatItem track : tracks) {
-                if (track.isDefault() || track.getTrack() == null || track.getTrack().format == null) continue;
-                String code = track.getTrack().format.label;
-                if (code == null) continue;
-                int rank = "zh-Hant".equalsIgnoreCase(code) || "zh-TW".equalsIgnoreCase(code) ? 0
-                        : "zh".equalsIgnoreCase(code) ? 1
-                        : "zh-Hans".equalsIgnoreCase(code) || "zh-CN".equalsIgnoreCase(code) ? 2 : -1;
-                if (rank < 0) continue;
-                if (track.isSelected()) return;
-                if (track.getLanguage() != null && track.getLanguage().endsWith("*")) rank += 3;
-                if (rank < bestRank) {
-                    bestRank = rank;
-                    best = track;
-                }
-            }
-            if (best != null) {
-                Log.i(TAG, "Selecting " + best.getTrack().format.label);
-                player.setFormat(best);
-            }
-            return;
-        }
-        if (attempts > 0) new android.os.Handler(getMainLooper())
-                .postDelayed(() -> selectChinese(attempts - 1), 1000);
     }
 
     private boolean prepare(String source) {
         if (source.equals("zh")) return true;
         if (source.equals(modelLanguage)) return true;
-        if (source.equals(failedLanguage)) return false;
+        if (source.equals(failedLanguage) && SystemClock.elapsedRealtime() < retryAfter) return false;
         String code = com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(source);
         if (code == null) {
             failedLanguage = source;
-            notice("Unsupported offline language: " + source);
+            retryAfter = Long.MAX_VALUE;
+            notice(getString(R.string.caption_language_unsupported, source));
             return false;
         }
         if (model != null) model.close();
@@ -89,15 +56,17 @@ public final class TranslateApplication extends MainApplication {
             long start = SystemClock.elapsedRealtime();
             model = Translation.getClient(new TranslatorOptions.Builder()
                     .setSourceLanguage(code).setTargetLanguage("zh").build());
+            notice(getString(R.string.caption_translation_preparing));
             Tasks.await(model.downloadModelIfNeeded(new DownloadConditions.Builder().build()));
             modelLanguage = source;
             failedLanguage = null;
             Log.i(TAG, "Ready source=" + source + " ms=" + (SystemClock.elapsedRealtime() - start));
-            notice("YouTube translation unavailable. Offline: " + source + " > zh");
+            notice(getString(R.string.caption_translation_ready));
             return true;
         } catch (Exception e) {
             failedLanguage = source;
-            notice("Offline translation unavailable: " + source);
+            retryAfter = SystemClock.elapsedRealtime() + 60000;
+            notice(getString(R.string.caption_translation_unavailable));
             Log.w(TAG, "Model failed: " + e.getClass().getSimpleName());
             return false;
         }
