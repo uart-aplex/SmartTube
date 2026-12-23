@@ -45,6 +45,11 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
   private final CssParser cssParser;
   private final List<WebvttCssStyle> definedStyles;
 
+  public interface CueTranslator {
+    WebvttCue lookup(String language, List<WebvttCue> cues, int index);
+  }
+
+  public static volatile CueTranslator translator;
   public WebvttDecoder() {
     super("WebvttDecoder");
     cueParser = new WebvttCueParser();
@@ -88,7 +93,7 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
         }
       }
     }
-    return new WebvttSubtitle(subtitles);
+    return new WebvttSubtitle(subtitles, sampleLabel);
   }
 
   /**

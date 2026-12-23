@@ -26,7 +26,8 @@ import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28, manifest = Config.NONE, application = Application.class)
+@Config(sdk = com.liskovsoft.smartyoutubetv2.tv.BuildConfig.ROBOLECTRIC_SDK,
+        manifest = Config.NONE, application = Application.class)
 public class Cx1SwipeNavigationTest {
     private final List<Integer> touches = new ArrayList<>();
     private final List<Integer> keys = new ArrayList<>();

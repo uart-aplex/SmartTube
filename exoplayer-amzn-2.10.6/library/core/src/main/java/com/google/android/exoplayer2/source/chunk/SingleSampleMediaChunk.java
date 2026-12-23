@@ -22,6 +22,9 @@ import com.google.android.exoplayer2.extractor.ExtractorInput;
 import com.google.android.exoplayer2.extractor.TrackOutput;
 import com.google.android.exoplayer2.upstream.DataSource;
 import com.google.android.exoplayer2.upstream.DataSpec;
+import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException;
+import com.google.android.exoplayer2.text.webvtt.WebvttDecoder;
+import com.google.android.exoplayer2.util.MimeTypes;
 import com.google.android.exoplayer2.util.Util;
 import java.io.IOException;
 
@@ -35,6 +38,8 @@ public final class SingleSampleMediaChunk extends BaseMediaChunk {
 
   private long nextLoadPosition;
   private boolean loadCompleted;
+  private DataSpec originalCaption;
+  private String localTranslation;
 
   /**
    * @param dataSource The source from which the data should be loaded.
@@ -91,19 +96,36 @@ public final class SingleSampleMediaChunk extends BaseMediaChunk {
   @SuppressWarnings("NonAtomicVolatileUpdate")
   @Override
   public void load() throws IOException, InterruptedException {
-    DataSpec loadDataSpec = dataSpec.subrange(nextLoadPosition);
     try {
-      // Create and open the input.
-      long length = dataSource.open(loadDataSpec);
-      if (length != C.LENGTH_UNSET) {
-        length += nextLoadPosition;
+      ExtractorInput extractorInput;
+      String reason = "empty";
+      boolean canTranslate = nextLoadPosition == 0 && originalCaption == null
+          && trackType == C.TRACK_TYPE_TEXT && WebvttDecoder.translator != null
+          && MimeTypes.TEXT_VTT.equals(sampleFormat.sampleMimeType)
+          && CaptionFallback.supports(dataSpec.uri);
+      try {
+        extractorInput = openInput();
+        if (canTranslate && !extractorInput.peekFully(new byte[1], 0, 1, true)) {
+          extractorInput = null;
+        }
+      } catch (InvalidResponseCodeException e) {
+        if (!canTranslate || e.responseCode != 429) throw e;
+        reason = "HTTP 429";
+        extractorInput = null;
       }
-      ExtractorInput extractorInput =
-          new DefaultExtractorInput(dataSource, nextLoadPosition, length);
+      if (extractorInput == null) {
+        // Keep the same player transport and per-video headers. Never retry the translation.
+        Util.closeQuietly(dataSource);
+        originalCaption = dataSpec.withUri(CaptionFallback.original(dataSpec.uri));
+        localTranslation = "local:" + dataSpec.uri.getQueryParameter("lang") + ":"
+            + dataSpec.uri.getQueryParameter("tlang");
+        android.util.Log.i("LocalCaptions", "Using original after " + reason + ": " + localTranslation);
+        extractorInput = openInput();
+      }
       BaseMediaChunkOutput output = getOutput();
       output.setSampleOffsetUs(0);
       TrackOutput trackOutput = output.track(0, trackType);
-      trackOutput.format(sampleFormat);
+      trackOutput.format(localTranslation == null ? sampleFormat : sampleFormat.copyWithLabel(localTranslation));
       // Load the sample data.
       int result = 0;
       while (result != C.RESULT_END_OF_INPUT) {
@@ -116,6 +138,13 @@ public final class SingleSampleMediaChunk extends BaseMediaChunk {
       Util.closeQuietly(dataSource);
     }
     loadCompleted = true;
+  }
+
+  private ExtractorInput openInput() throws IOException {
+    DataSpec request = originalCaption == null ? dataSpec : originalCaption;
+    long length = dataSource.open(request.subrange(nextLoadPosition));
+    return new DefaultExtractorInput(dataSource, nextLoadPosition,
+        length == C.LENGTH_UNSET ? length : length + nextLoadPosition);
   }
 
 }

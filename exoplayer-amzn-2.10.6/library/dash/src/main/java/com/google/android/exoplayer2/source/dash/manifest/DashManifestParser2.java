@@ -417,7 +417,7 @@ public class DashManifestParser2 {
         int audioSamplingRate = Format.NO_VALUE;
         String language = sub.getName() == null ? sub.getLanguageCode() : sub.getName();
         String baseUrl = sub.getBaseUrl();
-        String label = null;
+        String label = sub.getLanguageCode();
         boolean isDrc = false;
         long lastModified = Format.NO_VALUE;
         String drmSchemeType = null;

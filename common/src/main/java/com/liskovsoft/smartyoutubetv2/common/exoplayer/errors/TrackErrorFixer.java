@@ -258,7 +258,7 @@ public class TrackErrorFixer extends DefaultMediaSourceEventListener {
     }
 
     private void logSubtitleLoad(LoadEventInfo info, String result) {
-        android.net.Uri uri = info.dataSpec.uri;
+        android.net.Uri uri = info.uri;
         if (!"/api/timedtext".equals(uri.getPath())) {
             return;
         }

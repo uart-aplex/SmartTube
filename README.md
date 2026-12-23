@@ -1,8 +1,18 @@
-## Local playback-fix baseline
+## Fork handoff: SmartTube 33.01-captions (2026-12-23)
+
+**Start here after a workspace restore:** [recovery, builds, ONN test results and next steps](docs/HANDOFF_33.01_TRANSLATE_20261223.md).
+**ONN daily build:** `:smarttubetv:assembleStstableDebug -PstableLocalCaptions=true`
+(`org.smarttube.stable`, Android 10+). Prefer YouTube's own translations in
+all source languages. Use local translation only for a refused (429) or empty
+Chinese translation. Without the flag, Stable has no offline fallback.
+Restore tag: `snapshot-33.01-stable-captions-20261223`. The older
+`snapshot-33.01-translate-20261223` only enabled fallback in the test app.
+
+## Earlier playback-fix baselines
 
 See [the known-good 32.55 snapshot notes](docs/KNOWN_GOOD_32.55.md) for the
 HTTP logging fix, observed results, preserved patches and rebuild instructions.
-This working branch includes upstream 32.74 Beta with the local stable package ID. See [the current upgrade notes](docs/UPGRADE_32.74.md).
+The earlier 32.74 Beta integration used the local stable package ID. See [the 32.74 upgrade notes](docs/UPGRADE_32.74.md).
 The previous 32.67 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.67.md).
 The previous 32.60 validation is recorded in [the earlier upgrade notes](docs/UPGRADE_32.60.md).
 The previous 32.56 validation is recorded in [the older upgrade notes](docs/UPGRADE_32.56.md).
