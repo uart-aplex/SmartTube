@@ -307,7 +307,9 @@ public class SidebarService implements ProfileChangeListener {
         enableSection(MediaGroup.TYPE_SETTINGS, true);
 
         cleanupPinnedItems();
-        boolean removedMixes = mPinnedItems.removeIf(item -> item.sectionId == REMOVED_MIXES_SECTION_ID);
+        int previousSize = mPinnedItems.size();
+        Helpers.removeIf(mPinnedItems, item -> item.sectionId == REMOVED_MIXES_SECTION_ID);
+        boolean removedMixes = mPinnedItems.size() != previousSize;
         if (mBootSectionId == REMOVED_MIXES_SECTION_ID) {
             mBootSectionId = MediaGroup.TYPE_HOME;
             removedMixes = true;

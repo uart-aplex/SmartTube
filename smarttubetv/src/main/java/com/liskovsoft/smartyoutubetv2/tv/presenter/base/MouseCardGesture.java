@@ -14,7 +14,7 @@ final class MouseCardGesture implements View.OnTouchListener {
 
     @Override
     public boolean onTouch(View view, MotionEvent event) {
-        boolean mouse = event.isFromSource(InputDevice.SOURCE_MOUSE)
+        boolean mouse = (event.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
                 || event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
                 || (event.getButtonState() & MotionEvent.BUTTON_PRIMARY) != 0;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
