@@ -241,6 +241,7 @@ public final class TextRenderer extends BaseRenderer implements Callback {
             inputStreamEnded = true;
           } else {
             nextInputBuffer.subsampleOffsetUs = formatHolder.format.subsampleOffsetUs;
+            nextInputBuffer.sampleLabel = formatHolder.format.label;
             nextInputBuffer.flip();
           }
           decoder.queueInputBuffer(nextInputBuffer);

@@ -28,6 +28,7 @@ public abstract class SimpleSubtitleDecoder extends
     SubtitleDecoder {
 
   private final String name;
+  protected String sampleLabel;
 
   /**
    * @param name The name of the decoder.
@@ -75,6 +76,7 @@ public abstract class SimpleSubtitleDecoder extends
       SubtitleInputBuffer inputBuffer, SubtitleOutputBuffer outputBuffer, boolean reset) {
     try {
       ByteBuffer inputData = inputBuffer.data;
+      sampleLabel = inputBuffer.sampleLabel;
       Subtitle subtitle = decode(inputData.array(), inputData.limit(), reset);
       outputBuffer.setContent(inputBuffer.timeUs, subtitle, inputBuffer.subsampleOffsetUs);
       // Clear BUFFER_FLAG_DECODE_ONLY (see [Internal: b/27893809]).

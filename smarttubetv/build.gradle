@@ -26,7 +26,7 @@ apply plugin: 'com.android.application'
 
 // The parallel input-test package has no Firebase project configuration.
 tasks.configureEach { task ->
-    if ((task.name.startsWith('processStinputtest') || task.name.startsWith('processStplaybacktest')) && task.name.endsWith('GoogleServices')) {
+    if ((task.name.startsWith('processStinputtest') || task.name.startsWith('processStplaybacktest') || task.name.startsWith('processSttranslate')) && task.name.endsWith('GoogleServices')) {
         task.enabled = false
     }
 }
@@ -179,6 +179,13 @@ android {
             targetSdkVersion project.properties.compileSdkVersion
             matchingFallbacks = ['ststable']
         }
+        sttranslate {
+            applicationId "org.smarttube.translate"
+            minSdkVersion 29
+            versionNameSuffix "-translate"
+            targetSdkVersion project.properties.compileSdkVersion
+            matchingFallbacks = ['ststable']
+        }
         stplaybacktest {
             applicationId "org.smarttube.playbacktest"
             versionNameSuffix "-eel2"
@@ -199,6 +206,7 @@ android {
 }
 
 dependencies {
+    sttranslateImplementation 'com.google.mlkit:translate:17.0.3'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
 
     implementation 'androidx.leanback:leanback:' + leanbackXVersion

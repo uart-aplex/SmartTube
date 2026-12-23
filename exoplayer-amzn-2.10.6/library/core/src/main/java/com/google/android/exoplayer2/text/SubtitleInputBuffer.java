@@ -26,6 +26,7 @@ public class SubtitleInputBuffer extends DecoderInputBuffer {
    * {@link Format#OFFSET_SAMPLE_RELATIVE} if {@link #timeUs} should be added.
    */
   public long subsampleOffsetUs;
+  public String sampleLabel;
 
   public SubtitleInputBuffer() {
     super(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL);

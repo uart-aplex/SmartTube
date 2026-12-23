@@ -33,6 +33,7 @@ import java.util.List;
 
   private static final long MAX_CUE_LENGTH_US = 10_000_000; // NOTE: lower values may broke some videos
   private final List<WebvttCue> cues;
+  private final String language;
   private final int numCues;
   private final long[] cueTimesUs;
   private final long[] sortedCueTimesUs;
@@ -41,6 +42,11 @@ import java.util.List;
    * @param cues A list of the cues in this subtitle.
    */
   public WebvttSubtitle(List<WebvttCue> cues) {
+    this(cues, null);
+  }
+
+  WebvttSubtitle(List<WebvttCue> cues, String language) {
+    this.language = language;
     this.cues = cues;
     numCues = cues.size();
     cueTimesUs = new long[2 * numCues];
@@ -88,7 +94,9 @@ import java.util.List;
         if (list == null) {
           list = new ArrayList<>();
         }
-        WebvttCue cue = cues.get(i);
+        WebvttDecoder.CueTranslator translator = WebvttDecoder.translator;
+        WebvttCue cue = translator == null || language == null || !language.startsWith("local:")
+            ? cues.get(i) : translator.lookup(language.substring(6), cues, i);
         if (cue.isNormalCue()) {
           // we want to merge all of the normal cues into a single cue to ensure they are drawn
           // correctly (i.e. don't overlap) and to emulate roll-up, but only if there are multiple
