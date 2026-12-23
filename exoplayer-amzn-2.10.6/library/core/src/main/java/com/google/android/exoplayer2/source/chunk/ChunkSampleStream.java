@@ -79,6 +79,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
   private Format primaryDownstreamTrackFormat;
   private @Nullable ReleaseCallback<T> releaseCallback;
   private long pendingResetPositionUs;
+  private boolean waitingForTranslation;
   private long lastSeekPositionUs;
   private int nextNotifyPrimaryFormatMediaChunkIndex;
 
@@ -245,7 +246,8 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
    */
   @Override
   public long getBufferedPositionUs() {
-    if (loadingFinished) {
+    // Do not let a subtitle backoff limit the composite audio/video buffer.
+    if (loadingFinished || waitingForTranslation) {
       return C.TIME_END_OF_SOURCE;
     } else if (isPendingReset()) {
       return pendingResetPositionUs;
@@ -436,6 +438,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
 
   @Override
   public void onLoadCompleted(Chunk loadable, long elapsedRealtimeMs, long loadDurationMs) {
+    waitingForTranslation = false;
     chunkSource.onChunkLoadCompleted(loadable);
     eventDispatcher.loadCompleted(
         loadable.dataSpec,
@@ -457,6 +460,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
   @Override
   public void onLoadCanceled(Chunk loadable, long elapsedRealtimeMs, long loadDurationMs,
       boolean released) {
+    waitingForTranslation = false;
     eventDispatcher.loadCanceled(
         loadable.dataSpec,
         loadable.getUri(),
@@ -504,7 +508,17 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
         && loadable instanceof SingleSampleMediaChunk
         && error instanceof InvalidResponseCodeException
         && ((InvalidResponseCodeException) error).responseCode == 429;
-    if (rateLimitedSubtitle
+    long translationDelayMs = C.TIME_UNSET;
+    if (rateLimitedSubtitle && bytesLoaded == 0) {
+      InvalidResponseCodeException response = (InvalidResponseCodeException) error;
+      translationDelayMs = CaptionFallback.retryDelayMs(
+          response.dataSpec.uri, errorCount, response.headerFields);
+    }
+    waitingForTranslation = translationDelayMs != C.TIME_UNSET;
+    if (waitingForTranslation) {
+      Log.d(TAG, "Translation HTTP 429: retry " + errorCount + " in " + translationDelayMs + " ms");
+      loadErrorAction = Loader.createRetryAction(false, translationDelayMs);
+    } else if (rateLimitedSubtitle
         || chunkSource.onChunkLoadError(loadable, cancelable, error, blacklistDurationMs)) {
       if (cancelable) {
         loadErrorAction = Loader.DONT_RETRY;
