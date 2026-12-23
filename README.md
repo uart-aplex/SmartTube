@@ -1,9 +1,12 @@
-## Fork handoff: SmartTube 33.01 (2026-12-23)
+## Fork handoff: SmartTube 33.01-captions (2026-12-23)
 
 **Start here after a workspace restore:** [recovery, builds, ONN test results and next steps](docs/HANDOFF_33.01_TRANSLATE_20261223.md).
-The Git tag `snapshot-33.01-translate-20261223` pins the source and submodules.
-The on-device translation fallback is in **SmartTube Translate Test** (`sttranslate`),
-not the regular Stable or Beta APK.
+**ONN daily build:** `:smarttubetv:assembleStstableDebug -PstableLocalCaptions=true`
+(`org.smarttube.stable`, Android 10+). Prefer YouTube's own translations in
+all source languages. Use local translation only for a refused (429) or empty
+Chinese translation. Without the flag, Stable has no offline fallback.
+Restore tag: `snapshot-33.01-stable-captions-20261223`. The older
+`snapshot-33.01-translate-20261223` only enabled fallback in the test app.
 
 ## Earlier playback-fix baselines
 
